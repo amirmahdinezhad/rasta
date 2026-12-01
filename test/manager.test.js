@@ -525,7 +525,7 @@ test('the public feed replaces a bundled fallback only after signature verificat
     fs.writeFileSync(compact, 'compact fixture');
     const { privateKey } = generateKeyPairSync('ed25519');
     const options = { repository: 'example/rasta', artifact, platform: `darwin-${process.arch}`,
-        version: '1.0.0', supportedAppVersions: [], privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+        version: '1.0.1', supportedAppVersions: [], privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
     const library = { file: compact, engine: 'a'.repeat(64) };
     const bundled = signedManifest({ ...options, library });
     const config = { version: options.version, publicKey: bundled.publicKey, bundledFeeds: { codex: bundled.envelope } };
@@ -536,12 +536,16 @@ test('the public feed replaces a bundled fallback only after signature verificat
     assert.equal(explicit.src.local, true);
 
     const legacy = signedManifest({ ...options, version: '1.1.16' });
-    const next = signedManifest({ ...options, library, version: '1.0.1' });
+    const previous = signedManifest({ ...options, library, version: '1.0.0' });
+    const next = signedManifest({ ...options, library, version: '1.0.2' });
     const offline = await offer(async () => { throw Error('Offline'); });
     assert.equal(offline.manifest.agentVersion, config.version);
     assert.equal(offline.src.local, true);
     assert.equal((await offer(async () => Response.json(legacy.envelope))).manifest.agentVersion, config.version);
-    assert.equal((await offer(async () => Response.json(next.envelope))).manifest.agentVersion, '1.0.1');
+    const priorPublic = await offer(async () => Response.json(previous.envelope));
+    assert.equal(priorPublic.manifest.agentVersion, config.version);
+    assert.equal(priorPublic.src.local, true);
+    assert.equal((await offer(async () => Response.json(next.envelope))).manifest.agentVersion, '1.0.2');
     await assert.rejects(offer(async () => Response.json({ ...next.envelope, signature: 'invalid' })),
         { code: 'release-verification-failed' });
 });

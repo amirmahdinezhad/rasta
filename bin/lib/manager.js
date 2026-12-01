@@ -108,9 +108,10 @@ export async function checkConnection(id, { fetcher, config = settings(), bundle
     catch (error) { throw connectionError('release-verification-failed', 'The Rasta update information could not be verified. Check for updates again before downloading.', error); }
     if (id !== 'manager' && manifest.minimumManagerVersion && compareVersions(config.version, manifest.minimumManagerVersion) < 0)
         throw connectionError('manager-update-required', `Update the Rasta app to ${manifest.minimumManagerVersion} or later in Settings, then install Rasta for ${definition(id).name}.`);
-    // A pre-Library release has no compact package. A new installer can still
-    // prepare its bundled connection while that old release remains published.
-    if (bundled && !manifest.libraryArtifact) return bundledRelease();
+    // Use the bundled package while GitHub still serves an older release,
+    // including pre-Library releases with a higher standalone version.
+    if (bundled && (!manifest.libraryArtifact || compareVersions(manifest.agentVersion, config.version) < 0))
+        return bundledRelease();
     return { manifest };
 }
 /** Return a cache entry only after checking every immutable downloaded ZIP and its extracted signature. */
