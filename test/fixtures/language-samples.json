@@ -29,6 +29,9 @@
   "test/t3-design-smoke.mjs": [
     "9ff25b5048033e8084f4cd1fcc2e3ddb9d43e9dce4afe64bba2b4804543c87db"
   ],
+  "test/t3-launcher-electron-smoke.mjs": [
+    "c17c5070437fec0301cf0bc4f168e26b9c139ba45c879febcf499823ceb8beca"
+  ],
   "test/gui-electron-smoke.mjs": [
     "23224b9e6847cd2767ff6c83561af47bfa7390838eb0ce368c2d9a5c1dce75b1"
   ],

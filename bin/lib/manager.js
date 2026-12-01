@@ -20,6 +20,8 @@ import { runtimeSupportPath } from './app-target.js';
 import { fontPreferences, importFont, removeFont, selectFont } from './font-preferences.js';
 import { readingDefaults, readingFile, readingPreferences, saveReadingPreferences } from './reading-preferences.js';
 import { connectionError, connectionFailure, isConnectionError } from './connection-errors.js';
+import { readClaudeConnectionStatus, claudeSetupCodes } from './claude-connection-status.js';
+import { t3LauncherReceipt, readerCompatibility } from './t3-launcher-install.js';
 
 export const connections = Object.freeze(Object.values(targets));
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -59,14 +61,17 @@ export function scanConnections({ resolve = resolveConnectionApp, id } = {}) {
         try {
             const bundle = resolve(item.id, { discoverOnly: true }); if (!bundle) return [];
             if (item.available === false) return [{ ...item, app: bundle.app, hostVersion: bundle.version, hostBuild: bundle.build, installed: false, compatibility: { compatible: false, status: 'unavailable', message: item.reason } }];
-            let host = null; try { host = hostReceipt(bundle); } catch {}
+            let host = null; try { host = t3LauncherReceipt(bundle) || hostReceipt(bundle); } catch {}
             const installed = host?.target === item.id && host.app === bundle.app && typeof host.runtime === 'string' && fs.existsSync(path.join(host.runtime, 'bin/gui-service.js'));
             let recovery = null;
             if (!host && ['codex', 't3', 'claude', 'zcode'].includes(item.id)) {
                 try { recovery = previousConnection(bundle, item); } catch { /* Invalid receipts cannot authorize recovery. */ }
             }
+            const readerConfig = installed ? readJSON(path.join(host.runtime, 'bin/release-config.json'), {})
+                    : settings().localTestFeeds && settings().localInspectorTargets?.includes(item.id) ? { launcherTarget: item.id, claudeInspector: true } : {};
             return [{ ...item, app: bundle.app, hostVersion: bundle.version, hostBuild: bundle.build, version: installed ? host.agentVersion : null,
-                runtime: installed ? host.runtime : null, compatibility: hostCompatibility(bundle, { testedVersions: targetReleaseConfiguration(readJSON(new URL('../release-config.json', import.meta.url)), item.id).supportedAppVersions }), installed, recovery }];
+                runtime: installed ? host.runtime : null, compatibility: readerCompatibility(bundle, readerConfig)
+                    || hostCompatibility(bundle, { testedVersions: targetReleaseConfiguration(readJSON(new URL('../release-config.json', import.meta.url)), item.id).supportedAppVersions }), installed, recovery }];
         } catch (error) { return [{ ...item, app: null, error: error.message, installed: false }]; }
     });
 }
@@ -575,11 +580,21 @@ function bundledReplacementAvailable(item, config) {
         && installedBuild(item, 'releaseBuildId') !== config.releaseBuildId);
 }
 
-function confirmedStartupAfterFailure(item, job, operation) {
+export function confirmedStartupAfterFailure(item, job, operation, { launcherReceipt = t3LauncherReceipt } = {}) {
     if (!item.installed || item.app !== job?.app || operation?.phase !== 'failed' || operation.installed !== true ||
-        !['installation-failed', 'startup-unconfirmed'].includes(operation.code)) return false;
+        !['installation-failed', 'startup-unconfirmed', ...claudeSetupCodes].includes(operation.code)) return false;
     try {
         const paths = guiPaths(job.support);
+        const launcher = item.runtime ? launcherReceipt({ ...item, target: item.id }) : null;
+        if (launcher) {
+            const config = readJSON(paths.config);
+            const ready = readJSON(paths.ready);
+            const failedAt = Date.parse(operation.at);
+            const notBefore = Math.max(job.createdAt, Number.isFinite(failedAt) ? failedAt : job.createdAt);
+            return launcher.app === item.app && launcher.agentVersion === item.version
+                && launcher.runtime === item.runtime && config?.runtime === launcher.runtime && config.app === item.app
+                && ready?.app === item.app && ready.agentVersion === item.version && ready.at >= notBefore;
+        }
         const state = readNativeState(item, { support: paths.support, state: path.join(paths.support, 'codex-native.json') });
         const installedAt = Date.parse(state?.installedAt);
         const ready = readJSON(paths.ready);
@@ -632,17 +647,22 @@ export function managerStatus({ scan = scanConnections, config = settings() } = 
             const localTestFirstInstall = localTest && config.localTestBuildId && !item.installed && !item.recovery;
             const previousTestFailure = localTestFirstInstall && job?.action === 'install'
                 && operation?.phase === 'failed' && preparationFromDifferentBuild(job, config);
+            const failedRemoval = item.installed && job?.action === 'remove' && job.app === item.app && operation?.phase === 'failed';
+            const latestHostStatus = failedRemoval ? readJSON(guiPaths(job.support).status) : null;
+            const supersededRemoval = latestHostStatus?.phase === 'complete' && latestHostStatus.restored === false
+                && latestHostStatus.id !== job.id && Date.parse(latestHostStatus.at) > job.createdAt;
             const previousTestDownload = localTestFirstInstall && download?.phase === 'failed' && !['restore', 'remove'].includes(download.action)
                 && (download.managerBuildId !== undefined ? download.managerBuildId !== config.localTestBuildId
                     : previousTestFailure && download.startedAt <= job.createdAt);
             const localTestBuildAvailable = localTest && Boolean(config.localTestBuildId && config.localTestFeeds[item.id])
                 ? installedBuild(item, 'localTestBuildId') !== config.localTestBuildId : undefined;
             const stalePreparation = Boolean(prepared && preparationFromDifferentBuild(prepared, config));
-            const visibleOperation = previousTestFailure || stalePreparation ? null : operation;
+            const visibleOperation = previousTestFailure || stalePreparation || supersededRemoval ? null : operation;
             const completedStartup = confirmedStartupAfterFailure(item, job, visibleOperation);
             const bundledVersion = bundledReplacementAvailable(item, config)
                 ? config.version : undefined;
-            return [{ ...item, localTestBuildAvailable, bundledVersion, autoRecovery, stalePreparation, cachedVersion: stalePreparation ? null : record?.version || null,
+            const startup = item.id === 'claude' && item.installed ? readClaudeConnectionStatus(item) : null;
+            return [{ ...item, startup, localTestBuildAvailable, bundledVersion, autoRecovery, stalePreparation, cachedVersion: stalePreparation ? null : record?.version || null,
                 operation: completedStartup ? { id: operation.id, action: operation.action, phase: 'complete', progress: 1, startedAt: operation.startedAt } : visibleOperation,
                 download: previousTestDownload || stalePreparation ? null : download }];
         }) };

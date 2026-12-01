@@ -6,12 +6,14 @@ export { readingDefaults };
 (() => {
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const preview = new URLSearchParams(location.search).get('preview');
+    const installationProgress = preview === 'installation-progress';
+    const claudeSetup = ['claude-setup', 'claude-developer', 'claude-upgrade', 'claude-connecting'].includes(preview);
     const claudeRecovery = preview === 'claude-recovery';
     const zcodeRecovery = preview === 'zcode-recovery';
     const previewLoading = preview === 'loading';
     const localTest = preview === 'local-test';
     let firstStatus = true;
-    const storageKey = 'rasta-manager-preview-v6' + (claudeRecovery || zcodeRecovery || localTest ? '-' + preview : '');
+    const storageKey = 'rasta-manager-preview-v6' + (claudeSetup || claudeRecovery || zcodeRecovery || localTest || installationProgress ? '-' + preview : '');
     const coreCandidate = '1.1.38';
     const initial = () => ({
         version: '1.1.37', localTest,
@@ -23,6 +25,9 @@ export { readingDefaults };
             { id: 'antigravity', name: 'Antigravity', app: '/Preview/Antigravity.app', hostVersion: '2.29.1', installed: false, version: null },
             {
                 id: 'claude', name: 'Claude', app: '/Preview/Claude.app', hostVersion: claudeRecovery ? '6.28899.2' : '4.4212.0', installed: false, version: null,
+                ...(claudeSetup && { installed: true, version: '1.0.0', hostVersion: '6.28899.6',
+                    ...(preview === 'claude-connecting' && { operation: { phase: 'failed', code: 'claude-accessibility-required', installed: true, action: 'install', startedAt: Date.now() - 1000 } }),
+                    ...(preview === 'claude-upgrade' ? { localTestBuildAvailable: true } : { startup: { phase: 'needs-action', code: preview === 'claude-developer' ? 'claude-developer-mode-required' : 'claude-accessibility-required', at: Date.now() } }) }),
                 ...(claudeRecovery && { cachedVersion: '1.1.37', recovery: { version: '1.1.37', fingerprint: crypto.randomUUID() }, autoRecovery: true }),
             },
             { id: 'opencode', name: 'OpenCode', app: '/Preview/OpenCode.app', hostVersion: '1.19.5', installed: false, version: null },
@@ -30,8 +35,6 @@ export { readingDefaults };
                 id: 'zcode', name: 'ZCode', app: '/Preview/ZCode.app', hostVersion: zcodeRecovery ? '3.18.2' : '3.17.2', installed: false, version: null,
                 ...(zcodeRecovery && { cachedVersion: '1.1.37', recovery: { version: '1.1.37', fingerprint: crypto.randomUUID() }, autoRecovery: true }),
             },
-            { id: 'gemini', name: 'Gemini', app: '/Preview/Gemini.app', hostVersion: '1.141.3.1394', installed: false, version: null,
-                compatibility: { compatible: true, tested: false, status: 'unverified', message: 'Local native compatibility checks passed. Reading support still needs to be checked inside Gemini after Launch.' } },
             { id: 'grokbot', name: 'Grok Bot', app: '/Preview/Grok Bot.app', hostVersion: '0.79.3', installed: false, version: null },
             { id: 't3', name: 'T3 Code', app: '/Preview/T3 Code.app', hostVersion: '0.1.8', installed: false, version: null, compatibility: { compatible: true, tested: false, status: 'unverified' } },
         ].map(app => localTest ? {
@@ -39,7 +42,7 @@ export { readingDefaults };
             ...(app.id === 'claude' && { installed: true, version: '1.1.37' }),
             localTestBuildAvailable: true,
         } : app),
-        preferences: Object.fromEntries(['codex', 't3', 'antigravity', 'claude', 'opencode', 'zcode', 'grokbot', 'gemini'].map(id => [id, { selected: 'vazir', fonts: [], active: null, reading: { ...readingDefaults } }])),
+        preferences: Object.fromEntries(['codex', 't3', 'antigravity', 'claude', 'opencode', 'zcode', 'grokbot'].map(id => [id, { selected: 'vazir', fonts: [], active: null, reading: { ...readingDefaults } }])),
         failDownload: false,
         scenario: 'normal',
     });
@@ -68,8 +71,25 @@ export { readingDefaults };
         const app = state.apps.find(app => app.id === request.target), pref = state.preferences[request.target];
         if (request.action === 'status') {
             if (previewLoading && firstStatus) await delay(3000);
+            if (firstStatus && claudeSetup) setTimeout(() => window.rastaOpenConnection?.('claude'), 250);
             firstStatus = false;
             return copy(state);
+        }
+        if (request.action === 'claude-setup') {
+            if (app?.id !== 'claude' || !['open-settings', 'show-app', 'retry'].includes(request.input?.step)) throw Error('Unknown simulated setup action.');
+            await delay(500);
+            if (request.input.step === 'retry' || (preview === 'claude-connecting' && request.input.step === 'open-settings')) {
+                void (async () => {
+                    app.startup = { phase: 'connecting', step: 'opening-claude', at: Date.now() }; save();
+                    await delay(preview === 'claude-connecting' ? 2500 : 700);
+                    app.startup = { phase: 'connecting', step: 'applying-reading', at: Date.now() }; save();
+                    await delay(preview === 'claude-connecting' ? 2500 : 700);
+                    app.startup = { phase: 'attached', at: Date.now() };
+                    app.operation = { phase: 'complete', action: 'install', startedAt: Date.now() };
+                    save();
+                })();
+            }
+            return { opened: true, simulated: true, action: request.input.step };
         }
         if (app?.available === false) throw Error(`Rasta installation is not available for ${app.name} yet.`);
         if (request.action === 'core-check') {
@@ -158,11 +178,11 @@ export { readingDefaults };
         if (request.action === 'download') {
             const startedAt = Date.now();
             app.download = { phase: 'checking', progress: 0, startedAt }; await delay(750);
-            const bundled = !state.failDownload && state.scenario !== 'verification';
+            const bundled = !installationProgress && !state.failDownload && state.scenario !== 'verification';
             if (!bundled) {
                 const total = 680000;
                 for (let n = 0; n <= 20; n++) {
-                    app.download = { phase: 'downloading', total, downloaded: total * n / 20, progress: n / 20, startedAt }; await delay(180);
+                    app.download = { phase: 'downloading', total, downloaded: total * n / 20, progress: n / 20, startedAt }; await delay(installationProgress ? 650 : 180);
                     if (state.failDownload && n === 7) { app.download = { phase: 'failed', startedAt, code: 'download-failed', error: 'Simulated download interrupted. Turn off Download error in preview tools to retry.' }; throw Object.assign(Error(app.download.error), { code: app.download.code }); }
                 }
             }
@@ -190,7 +210,7 @@ export { readingDefaults };
                 for (const step of ['verifying-app', 'preparing-files', 'signing-app', 'verifying-copy']) {
                     if (app.operation !== operation) return;
                     operation.preparationStep = step;
-                    await delay(650);
+                    await delay(installationProgress ? 5000 : 650);
                 }
                 if (app.operation === operation) Object.assign(operation, { phase: 'ready-to-install', progress: 1 });
             })();
@@ -201,7 +221,7 @@ export { readingDefaults };
             if (app.operation?.id !== request.job || app.operation.phase !== 'ready-to-install') throw Error('Prepare the simulated Rasta installation first.');
             const operation = app.operation;
             const phases = ['quitting', 'waiting-for-quit', 'installing', 'reopening'];
-            if (['t3', 'claude', 'zcode'].includes(app.id)) phases.unshift('authorizing-keychain');
+            if (['t3', 'zcode'].includes(app.id)) phases.unshift('authorizing-keychain');
             for (const phase of phases) {
                 if (app.operation !== operation || operation.phase === 'cancelled') return {};
                 operation.phase = phase;
@@ -210,7 +230,9 @@ export { readingDefaults };
             if (app.operation !== operation || operation.phase === 'cancelled') return {};
             app.installed = true; app.version = '1.1.37'; delete app.recovery;
             if (localTest) app.localTestBuildAvailable = false;
-            app.operation.phase = 'complete'; save(); return {};
+            app.operation.phase = 'complete';
+            if (claudeSetup && app.id === 'claude') { app.startup = { phase: 'needs-action', code: 'claude-accessibility-required', at: Date.now() }; if (localTest || preview === 'claude-upgrade') app.localTestBuildAvailable = false; }
+            save(); return {};
         }
         if (request.action === 'remove') {
             if (!removable(app)) throw Error('There is no simulated installation to remove.');

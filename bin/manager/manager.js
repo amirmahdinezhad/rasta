@@ -11,7 +11,6 @@ const catalog = [
     { id: 'claude', name: 'Claude', description: 'Your preferred font and reading direction, inside Claude.' },
     { id: 'opencode', name: 'OpenCode', description: 'Read conversations comfortably in your coding workspace.' },
     { id: 'zcode', name: 'ZCode', description: 'Keep mixed-language conversations clear in ZCode.' },
-    { id: 'gemini', name: 'Gemini', available: false, description: 'A dedicated reading connection for the native macOS app is still needed.' },
     { id: 'grokbot', name: 'Grok Bot', available: false, description: 'A dedicated reading adapter for Grok Bot is not available yet.' },
 ];
 const activePhases = new Set(['starting', 'checking', 'downloading-agent', 'downloading-app', 'verifying', 'preparing', 'ready-to-install', 'quitting', 'waiting-for-quit', 'installing', 'reopening']);
@@ -91,7 +90,7 @@ function render(force = false) {
     if (force || key !== detailKey) {
         detailKey = key; const focused = document.activeElement?.id; const detail = $('detail'); detail.replaceChildren(); detail.setAttribute('aria-labelledby', `tab-${selected}`);
         if (app.available === false) {
-            detail.append(node('h2', 'Gemini connection is not available yet'), node('p', app.reason || 'Gemini is a native macOS app and needs a dedicated reading adapter.'));
+            detail.append(node('h2', `${app.name} connection is not available yet`), node('p', app.reason || 'A dedicated reading adapter is required.'));
             if (app.app) detail.append(node('p', `Detected version: ${app.hostVersion}. Your app has not been changed.`));
             return;
         }

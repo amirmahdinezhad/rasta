@@ -1,6 +1,6 @@
 # Unified Rasta application
 
-Rasta.app Library manages the eight macOS connections. Each Rasta DMG contains the manager, its portable runtime and compact packages for its release scope. The Apple Silicon 1.0.0 candidate includes all eight connections. The [release workflow](development-workflow.md) covers signed local test builds and release acceptance.
+Rasta.app Library manages the seven macOS connections. Each Rasta DMG contains the manager, its portable runtime and compact packages for its release scope. The Apple Silicon 1.0.1 candidate includes all seven connections. The [release workflow](development-workflow.md) covers signed local test builds and release acceptance.
 
 ## Installation
 
@@ -35,7 +35,7 @@ the Apple Silicon DMG and updater ZIP. The owner installs each candidate directl
 
 ## Design contract
 
-The [manager design system](../design-system/rasta/MASTER.md) defines the shared provider cards, platform typography and semantic states. Every supported app uses the same connection card pattern, including the native Gemini adapter. Connection dialogs show reading controls first and keep version details, repair and download under Installation. Header actions retain accessible names at narrow widths.
+The [manager design system](../design-system/rasta/MASTER.md) defines the shared provider cards, platform typography and semantic states. Every supported app uses the same connection card pattern. Connection dialogs show reading controls first and keep version details, repair and download under Installation. Header actions retain accessible names at narrow widths.
 
 Motion follows Emil Kowalski's decision framework: expanding a provider reveals its details with a turning disclosure icon; incoming content uses 180 ms opacity and a 4 px translation with `cubic-bezier(.23,1,.32,1)`. Pointer presses use a 140 ms scale response. Keyboard selections are immediate. Rapid provider changes cancel and retarget the previous content animation. Refresh rotates at 800 ms linearly only during the real check. Byte progress uses `scaleX`, never animated width. Reduced Motion removes positional movement and spinning while preserving textual operation feedback. Passive status updates preserve focused reading controls.
 

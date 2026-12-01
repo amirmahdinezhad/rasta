@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => ({
           if (url.pathname === "/panel-preview/payload.js") {
             res.setHeader("Content-Type", "text/javascript; charset=utf-8");
             const host = url.searchParams.get("host");
-            const target = host === "t3" || host === "antigravity" || host === "opencode" || host === "zcode" ? host : "codex";
+            const target = host === "t3" || host === "antigravity" || host === "opencode" || host === "zcode" || host === "grokbot" ? host : "codex";
             res.end(buildCodexPayload(undefined, { target, panelSource: "" }));
             return;
           }

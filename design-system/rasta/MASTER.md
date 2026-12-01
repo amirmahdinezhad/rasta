@@ -2,11 +2,11 @@
 
 ## Context
 
-Operate surface: a macOS utility rendered in WKWebView, with a localhost-only UI preview for iteration. Keep the product identity, actual app logos, provider cards, header settings and blue action color. Preview feedback is not native installation acceptance. Package only on explicit user request.
+Operate surface: a macOS utility rendered in WKWebView, with a localhost-only UI preview for iteration. Keep the product identity, actual app logos, provider cards, header settings and achromatic actions. Preview feedback is not native installation acceptance. Package only on explicit user request.
 
 ## Direction
 
-The user selected the Library direction from three localhost prototypes. The eight supported macOS apps share the same two-column Library card pattern. Opening a card reveals its reading and installation controls in a shadcn Dialog while the grid stays in place. A single column preserves the reading and keyboard order below 740px.
+The user selected the Library direction from three localhost prototypes. The seven supported macOS apps share the same two-column Library card pattern. Opening a card reveals its reading and installation controls in a shadcn Dialog while the grid stays in place. A single column preserves the reading and keyboard order below 740px.
 
 Use platform system typography for offline operation and familiar macOS controls. Heading 32px/650, provider title 15px/600, body 13–15px, secondary status 11–12px. Keep explanatory copy short and specific.
 
@@ -18,16 +18,16 @@ Host controls retain their interaction states around the fixed mark.
 
 | Token | Light | Dark |
 | --- | --- | --- |
-| Canvas | #F6F7F9 | #181B20 |
-| Raised surface | #FFFFFF | #22262E |
-| Text | #242B36 | #EFF2F8 |
-| Muted text | #647083 | #A7B2C2 |
-| Action | #3268B2 | #95BFF8 |
-| Action text | #FFFFFF | #142B49 |
+| Canvas | #F7F7F7 | #141414 |
+| Raised surface | #FFFFFF | #1C1C1C |
+| Text | #242424 | #F2F2F2 |
+| Muted text | #606060 | #A3A3A3 |
+| Action | #303030 | #E8E8E8 |
+| Action text | #FFFFFF | #202020 |
 | Connected status | #26704F | #96D3B3 |
 | Destructive action | #B54343 | #F3A3A3 |
 
-Blue identifies actions; green identifies a connected state; red identifies destructive actions or an issue. Every status also has text. These are semantic colors, not selectable themes.
+Actions and installation activity use achromatic theme tokens. The owner explicitly confirmed on 26 November 2026 that activity emphasis must not introduce blue or another hue. Use stronger neutral contrast for the active card outline, inset status area and progress bar. Existing success and destructive states retain their semantic colors and text; provider marks retain their original colors.
 
 ## Components and behavior
 
@@ -36,7 +36,7 @@ Blue identifies actions; green identifies a connected state; red identifies dest
 - Card disclosure labels name the next task: Reading preferences, Set up connection or What’s next. Preserve focus across passive status refreshes.
 - Reading controls and their bilingual live preview come first. Connection versions and maintenance actions live under Connection details.
 - Header actions include labels on desktop; compact icon buttons retain accessible names. Settings has an explicit Back to apps action.
-- Download, verification, preparation, explicit Launch and completion stay inside the expanded connection area. Progress values represent actual signed-byte transport outside preview mode.
+- Download, verification, preparation, explicit Launch and completion remain available in the connection dialog. Running work also appears on its Library card with its current stage and a prominent neutral progress bar. Byte percentages describe transport only; unmeasurable preparation and startup stay indeterminate. Ready for Launch replaces the running bar with Continue installation.
 - One stroke language for interface SVG icons. Keep provider marks in their supplied proportions.
 - Use 18px card corners and 12px preview corners, quiet elevation and consistent spacing. No decorative animation, external fonts or remote assets.
 - Keep keyboard focus visible, switch hit regions at least 44px tall, contrast readable in both themes and content reflowing at narrow widths. Reduced Motion removes positional feedback and spinning; keyboard choices are immediate.

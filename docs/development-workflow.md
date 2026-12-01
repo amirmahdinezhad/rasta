@@ -29,7 +29,7 @@ Its local mode checks an uncommitted panel too.
 ## Release security checks
 
 Run `npm run security:check`, `npm run test:security` and the complete
-`npm run release:check` before packaging the exact release source. Rerun
+`npm run release:check` before packaging the exact public-release or new-version source. Rerun
 `security:check` before public publication. Use locked installs
 for both npm projects. The security gate audits production and development
 dependencies in both lockfiles and scans current Git-visible files and history
@@ -80,7 +80,7 @@ node tools/build-release.mjs <version>
 The build runs the complete release gate, downloads the official portable Node
 runtime for Apple Silicon and checks the published SHA-256. It builds,
 signs and verifies the DMG, the updater ZIP, the full and compact packages
-for all eight connections and their matching signed public feeds. The candidate and
+for all seven connections and their matching signed public feeds. The candidate and
 evidence are saved under `dist/release/<version>/`. Compare the sizes with a
 comparable previous build. The default is ad hoc signing. Configure
 `ARTL_CODESIGN_IDENTITY` and `ARTL_NOTARY_PROFILE` together to use Developer ID
@@ -90,13 +90,13 @@ Send the tested Apple Silicon DMG directly to the owner. The owner replaces Rast
 then keeps each existing host connection until choosing Launch in Library.
 The bundled signed connection package works before publication. When manually
 moving from a higher-numbered connection, choose **Install bundled Rasta
-1.0.0** in its Installation tab. The package is staged and the original host
+1.0.1** in its Installation tab. The package is staged and the original host
 remains active until the owner chooses Launch.
 
 For direct testing of unreleased adapters, use `tools/local-candidate-build.mjs`
 in a disposable copy with `RASTA_LOCAL_SOURCE` pointing to the checked source.
 The script verifies the signed bundled test packages and delivers them inside a
-local test DMG. Gemini is Apple Silicon only. Keep local test images separate
+local test DMG. Keep local test images separate
 from the public candidate.
 
 ## Native acceptance and publication
@@ -133,3 +133,15 @@ Check the anonymous download links in the README and verify Library against
 the released feeds on Apple Silicon. Keep prior artifacts available in a
 local rollback archive when the owner has explicitly authorized the removal of
 superseded GitHub releases.
+
+## Reusing build products and cleaning local candidates
+
+The GUI, manager and DMG builders reuse unchanged Swift helpers, panel and native UI and generated icons via a content-verified cache under `.cache/build`. Keys cover source, relevant assets and lockfiles, mode, architecture, Node/compiler/SDK identity and build environment. A changed or corrupted product is rebuilt; security and release gate results are never reused. The cache keeps at most 24 entries / 128 MiB and never contains app bundles, account data or signing keys. Disposable source copies share the canonical cache when RASTA_LOCAL_SOURCE is set. Remove `.cache/build` to force rebuilding these products.
+
+The local candidate builder emits the manager ZIP beside its DMG and independently verifies them and all connection archives before writing local-build-verification.json. Its generated app bundles, verified extractions and synthetic test-home are removed in a finally block; required ZIPs and delivery evidence remain. Do not depend on a persistent `dist/local-candidate/Rasta.app` or `verified/` after the command returns. Failed compilation does not cache a partial product, and failed candidates do not replace prior named delivery archives. Release-check reports include per-command seconds; cache logs distinguish compilation from a verified reuse.
+
+The release gate partitions unit files into regular, language and security groups so every unit file runs exactly once. It then runs every existing browser/Electron/native integration fixture. The security scanner and dedicated security suite remain mandatory. `tools/release-check-plan.mjs` rejects changed wrapper commands until their coverage is reviewed; `test/release-check-plan.test.js` checks the complete unit-file inventory and integration plan. This removes redundant execution, not release coverage.
+
+## Same-version local test output
+
+The owner approved a fast test-output path on 2026-11-29. `tools/local-candidate-build.mjs` defaults to RASTA_LOCAL_CHECKS=test for a same-version local candidate. It skips release:check, security audits, full test suites and per-connection installation rehearsals. Source matching, UI typecheck/compilation, signing and package digests, architecture, manager self-test, ZIP/DMG integrity and generated-app cleanup remain. build-purpose.json and local-build-verification.json record the scope and skipped checks. Set RASTA_LOCAL_CHECKS=release to run the complete gate; a version different from the source version also forces it. Public build/publish scripts retain their full gates. Do not use a test-only report as release evidence.

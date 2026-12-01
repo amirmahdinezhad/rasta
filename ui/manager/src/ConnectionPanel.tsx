@@ -251,7 +251,7 @@ export function mount(
             portalContainer={surface}
             showOverlay={false}
             data-rasta-panel=""
-            className="top-auto right-4 bottom-14 left-auto flex max-h-[calc(100dvh-5rem)] w-[calc(100vw-2rem)] max-w-80 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-3xl bg-popover p-0 [box-shadow:var(--shadow-dialog)] supports-backdrop-filter:bg-popover/98 [&>[data-slot=dialog-close]]:top-3 [&>[data-slot=dialog-close]]:right-3 data-[toast-close]:[&>[data-slot=dialog-close]]:invisible"
+            className="top-auto right-4 bottom-[calc(var(--artl-shortcut-bottom,1rem)+2.5rem)] left-auto flex max-h-[calc(100dvh-var(--artl-shortcut-bottom,1rem)-4rem)] w-[calc(100vw-2rem)] max-w-80 translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-3xl bg-popover p-0 [box-shadow:var(--shadow-dialog)] supports-backdrop-filter:bg-popover/98 [&>[data-slot=dialog-close]]:top-3 [&>[data-slot=dialog-close]]:right-3 data-[toast-close]:[&>[data-slot=dialog-close]]:invisible"
             onOpenAutoFocus={(event) => {
               returnFocus.current = true;
               surface.dataset.keyboard = String(trigger.dataset.keyboard === "true");

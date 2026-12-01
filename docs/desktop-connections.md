@@ -1,6 +1,6 @@
 # Claude, OpenCode, ZCode and Grok Bot connections
 
-Claude, OpenCode, ZCode and Grok Bot are four of the eight Library connections. Each has an independent package and feed in the private release workflow. Record native acceptance for the exact candidate of each host.
+Claude, OpenCode, ZCode and Grok Bot are four of the seven Library connections. Each has an independent package and feed in the private release workflow. Record native acceptance for the exact candidate of each host.
 
 ## Inspected identities
 
@@ -83,3 +83,11 @@ Resource-only preparation was also run against all three inspected vendor bundle
 When the user requests installers, read `development-workflow.md` before changing CI. Prepare signed local test packages and verify downloads independently. The user selects Launch. Record actual conversation/composer RTL and fonts, authentication, ordinary app behavior, same-version restore and vendor-update recovery for each app separately.
 
 Record clean installation separately from update acceptance. Supply the previous connection and the exact candidate when testing an upgrade. Use a local compatibility package if the previous version cannot install on the current host. Keep the previous connection installed until the owner starts the update. For each app, record its update indicator or Refresh offer where applicable, the completed upgrade, displayed version and normal behavior. Verify that the host shortcut opens the correct card and that updates affect the selected connection. Production-feed acceptance follows explicit publication authorization.
+
+## Local Claude original-icon candidate
+
+The same-version local inspector test can use the original Claude icon after setup. Its scoped background connector lives in the user's Rasta Claude support/helpers directory; Accessibility is checked before the first requested host launch. The original signed bundle is unchanged. See [verification and limitations](verification/claude-primary-icon/README.md). This is a local candidate, not public-release or native acceptance.
+
+## Manager-owned Claude local test
+
+The current local candidate supersedes the hidden-helper approach: the Rasta manager owns Claude Accessibility, debugger activation and background observation. Library does not create Claude (with Rasta).app; it migrates a recognized previous launcher with rollback. The owner grants access to Rasta and uses the original Claude icon. Closing Rasta's window keeps observation active; explicit Quit stops it. See [candidate verification](verification/claude-manager-owned/README.md). Native acceptance and publication remain pending.

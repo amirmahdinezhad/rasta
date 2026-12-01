@@ -127,7 +127,8 @@ export async function launchGUIJob(action, config, { paths = guiPaths(), run = e
     saveJSON(paths.status, { id, action, phase: 'starting', app: config.app, progress: 0 });
     saveJSON(plist, { Label: label, ProgramArguments: [path.join(config.runtime, 'node'), path.join(config.runtime, 'bin/gui-service.js'), '--worker', job],
         RunAtLoad: true, KeepAlive: false, LaunchOnlyOnce: true, StandardOutPath: log, StandardErrorPath: log,
-        ...(process.env.ARTL_CODEX_STATE_HOME ? { EnvironmentVariables: { ARTL_CODEX_STATE_HOME: process.env.ARTL_CODEX_STATE_HOME } } : {}) });
+        EnvironmentVariables: Object.fromEntries(['ARTL_CODEX_STATE_HOME', 'ARTL_MANAGER_APP']
+            .filter(key => process.env[key]).map(key => [key, process.env[key]])) });
     try {
         run('/usr/bin/plutil', ['-convert', 'xml1', plist], { stdio: 'pipe' });
         run('/bin/launchctl', ['bootstrap', domain, plist], { stdio: 'pipe' });

@@ -18,31 +18,18 @@ import { stageNative, commitNative, restoreNative, discardNativeStage, inspectNa
 const temporary = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-google-')));
 const plist = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); execFileSync('/usr/bin/plutil', ['-convert', 'xml1', file]); };
 
-test('discovers actual Google identities and rejects a malformed native Gemini executable', async () => {
+test('discovers Antigravity and rejects an unexpected Google app identity', async () => {
     const root = temporary();
     try {
         const fixture = await nativeFixture(root, '2.29.1', true, 'antigravity');
         const antigravity = resolveGoogleApp('antigravity', fixture.app);
         assert.equal(antigravity.version, '2.29.1'); assert.equal(antigravity.build, '2.29.1');
-        const geminiApp = path.join(root, 'Gemini.app'); fs.mkdirSync(path.join(geminiApp, 'Contents/MacOS'), { recursive: true });
-        fs.writeFileSync(path.join(geminiApp, 'Contents/MacOS/Gemini'), 'native fixture');
-        const info = path.join(geminiApp, 'Contents/Info.plist');
-        const identity = { CFBundleIdentifier: 'com.google.GeminiMacOS', CFBundleExecutable: 'Gemini', CFBundleShortVersionString: '1.138.0.1315', CFBundleVersion: '1315' };
-        plist(info, identity);
-        const gemini = resolveGoogleApp('gemini', geminiApp);
-        assert.equal(gemini.native, true); assert.equal(gemini.build, '1315'); assert.equal(gemini.archive, undefined);
-        const apps = scanConnections({ resolve: id => ({ antigravity, gemini })[id] });
-        assert.deepEqual(apps.map(app => app.id), ['antigravity', 'gemini']);
+        const apps = scanConnections({ resolve: id => id === 'antigravity' ? antigravity : null });
+        assert.deepEqual(apps.map(app => app.id), ['antigravity']);
         assert.equal(apps[0].compatibility.compatible, true);
-        assert.notEqual(apps[1].available, false); assert.equal(apps[1].installed, false);
-        assert.equal(apps[1].compatibility.status, 'incompatible');
-        plist(info, { ...identity, CFBundleIdentifier: 'com.macpaw.Gemini' });
-        assert.throws(() => resolveGoogleApp('gemini', geminiApp), /identity/);
-        assert.equal(resolveGoogleApp('gemini', null, { roots: [root] }), null);
-        plist(info, { ...identity, CFBundleExecutable: '../Gemini' });
-        assert.throws(() => resolveGoogleApp('gemini', geminiApp), /executable/);
-        plist(info, { ...identity, CFBundleVersion: '' });
-        assert.throws(() => resolveGoogleApp('gemini', geminiApp), /version\/build/);
+        const info = path.join(fixture.app, 'Contents/Info.plist');
+        plist(info, { CFBundleIdentifier: 'com.example.app' });
+        assert.throws(() => resolveGoogleApp('antigravity', fixture.app), /identity/);
         assert.throws(() => resolveGoogleApp('codex'), /Unknown/);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
@@ -112,10 +99,9 @@ test('Google preferences, workers and release configuration never fall back to C
         const antigravity = targetReleaseConfiguration(config, 'antigravity');
         assert.equal(antigravity.feedUrl, null); assert.deepEqual(antigravity.supportedAppVersions, []); assert.deepEqual(antigravity.blockedAppVersions, []);
         assert.equal(targetReleaseConfiguration(config, 't3').feedUrl, 't3-feed');
-        assert.equal(targetReleaseConfiguration(config, 'gemini').feedUrl, null);
-        assert.deepEqual(targetReleaseConfiguration(config, 'gemini').supportedAppVersions, []);
+        assert.throws(() => targetReleaseConfiguration(config, 'gemini'), /Unknown connection/);
         assert.throws(() => targetReleaseConfiguration(config, '../codex'), /Unknown/);
-        for (const id of ['codex', 't3', 'antigravity', 'gemini']) {
+        for (const id of ['codex', 't3', 'antigravity']) {
             const probe = `import {supportPath,targetId} from './bin/lib/app-target.js'; console.log(JSON.stringify({id:targetId(),support:supportPath()}));`;
             const value = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', probe], { env: { ...process.env, ARTL_TARGET: id }, encoding: 'utf8' }));
             assert.equal(value.id, id); assert.equal(value.support, path.join(root, 'Library/Application Support', targets[id].support));

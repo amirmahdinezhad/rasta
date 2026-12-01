@@ -28,6 +28,6 @@ Native packaging compiles these assets in native mode into a classic single scri
 
 ## Shared host panel
 
-`ConnectionPanel.tsx` reuses the same shadcn controls and tokens in a ShadowRoot. Its Dialog portal remains inside that root. `npm run build:panel-ui` compiles its production IIFE to `bin/panel/panel.js`. The shared Electron payload embeds it, and the Gemini adapter loads it through WebKit. Rebuild it after panel source changes. Manager and connection packaging rebuild it before copying the runtime.
+`ConnectionPanel.tsx` reuses the same shadcn controls and tokens in a ShadowRoot. Its Dialog portal remains inside that root. `npm run build:panel-ui` compiles its production IIFE to `bin/panel/panel.js`. The shared Electron payload embeds it. Rebuild it after panel source changes. Manager and connection packaging rebuild it before copying the runtime.
 
 The live simulated panel is at `/panel-preview` on the manager preview server. It offers theme, reading-status and update fixtures without contacting installed applications. Run `npm run test:connection-panel` with `ARTL_PLAYWRIGHT_MODULE` and the preview running. Run `npm run test:manager-production` with the same module path to build browser assets and test minified timing in Chromium and WebKit.

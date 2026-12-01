@@ -10,7 +10,7 @@
 import { readingDefaults } from '@rasta-preview-bridge';
 import * as connectionPanel from '/src/ConnectionPanel.tsx';
 window.RastaConnectionPanel = connectionPanel;
-const hosts = new Map([['codex', 'Codex'], ['t3', 'T3 Code'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]);
+const hosts = new Map([['codex', 'Codex'], ['t3', 'T3 Code'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode'], ['grokbot', 'Grok Bot']]);
 const requestedHost = new URLSearchParams(location.search).get('host');
 const host = hosts.has(requestedHost) ? requestedHost : 'codex';
 const hostName = hosts.get(host);
@@ -29,6 +29,17 @@ if (host === 'antigravity') document.querySelector('article').dataset.testid = '
 if (host === 'opencode') {
   document.querySelector('article').dataset.component = 'markdown';
   composer.dataset.component = 'prompt-input';
+}
+if (host === 'grokbot') {
+  document.querySelector('article').classList.add('sand-message-prose');
+  const dock = composer.parentElement;
+  dock.className = 'sand-chat-input-dock';
+  dock.style.cssText = 'position:fixed;inset:auto 0 0;margin:0;padding:16px;background:inherit;box-sizing:border-box';
+  composer.style.cssText = 'display:block;box-sizing:border-box;width:100%;height:112px;padding:12px 52px 40px 12px;resize:vertical;background:#242424;color:#f2f2f2;border:1px solid #444;border-radius:16px';
+  const send = document.createElement('button');
+  send.type = 'button'; send.textContent = 'Send'; send.setAttribute('aria-label', 'Simulated send');
+  send.style.cssText = 'position:absolute;right:24px;bottom:24px';
+  dock.append(send);
 }
 document.getElementById('preview-host').textContent = 'UI preview · Simulated ' + hostName + ' connection';
 if (host === 'antigravity') document.getElementById('preview-title').textContent = 'Rasta shortcut in Antigravity';

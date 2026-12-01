@@ -24,8 +24,12 @@ import {
   running,
   newer,
   connectionPhase,
+  claudeConnecting,
   type Connection,
 } from "./model";
+import { ClaudeSetupGuide } from "./ClaudeSetupGuide";
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
+import { useState } from "react";
 import { installationIssue } from "./copy";
 
 const installStages: Partial<Record<string, number>> = {
@@ -71,7 +75,10 @@ export function ConnectionSettings({
   refresh: () => Promise<unknown>;
   openSettings: () => void;
 }) {
+  const [accessDetails, setAccessDetails] = useState("");
   const current = connectionPhase(app, busy);
+  const connecting = claudeConnecting(app) && current?.phase === "reopening";
+  const connectionActivity = app.startup?.step === "opening-claude" ? "Opening Claude…" : app.startup?.step === "applying-reading" ? "Applying reading settings…" : "Connecting Claude…";
   const restoring = isRemoval(current);
   const launchCheck = current?.phase === "checking" && current.progress === 1 && Boolean(current.id);
   const legacyPreparation = current?.phase === "checking" && current.id && !launchCheck && !restoring;
@@ -80,7 +87,7 @@ export function ConnectionSettings({
     failed = phase === "failed",
     complete = phase === "complete",
     queued = phase === "queued";
-  const isWorking = Boolean(app.removalPhase || busy) || running(app);
+  const isWorking = Boolean(app.removalPhase || busy) || running(app) || connecting;
   const issue = failed ? installationIssue(app, current!) : null;
   const offered =
     failed &&
@@ -105,7 +112,7 @@ export function ConnectionSettings({
     "waiting-for-quit": [`Waiting for ${app.name} to close…`, Hourglass],
     "authorizing-keychain": ["Waiting for macOS…", Shield],
     installing: restoring ? ["Restoring…", Undo] : ["Installing…", Archive],
-    reopening: ["Checking startup…", Activity],
+    reopening: [connecting ? connectionActivity : "Checking startup…", Activity],
   };
   const [activityLabel, PhaseIcon] = activities[phase] ?? [preparation?.[0] || "Preparing…", Package];
   const hostVersion = app.hostVersion && (
@@ -113,7 +120,10 @@ export function ConnectionSettings({
       {app.name} version <span className="font-medium text-foreground">{app.hostVersion}</span>
     </span>
   );
-  const stage = restoring
+  const setupCode = app.id === "claude" && app.installed && !running(app) && (!busy || busy.startsWith("claude-"))
+    ? (app.startup?.phase === "needs-action" ? app.startup.code : failed && current?.code?.startsWith("claude-") ? current.code : failed && current?.code === "startup-unconfirmed" ? "claude-connection-failed" : undefined)
+    : undefined;
+  const stage = setupCode || connecting ? 4 : restoring
     ? phase === "complete"
       ? 3
       : queued
@@ -123,7 +133,7 @@ export function ConnectionSettings({
           : 0
     : launchCheck
       ? 3
-      : (installStages[phase] ?? (phase === "idle" && app.installed ? 4 : -1));
+      : (app.id === "claude" && (phase === "complete" || (phase === "idle" && app.installed)) ? 5 : (installStages[phase] ?? (phase === "idle" && app.installed ? 4 : -1)));
   const steps = restoring
     ? ([
         ["Close app", "Wait for the app to close.", CloseCircle],
@@ -135,9 +145,10 @@ export function ConnectionSettings({
         ["Verify", "Check the package’s signature and files.", Shield],
         ["Prepare", "Check support and prepare app files.", Package],
         ["Install", "Choose Launch to install and reopen.", Archive],
+        ...(app.id === "claude" ? [["Access", "Allow access to connect.", Shield] as const] : []),
       ] as const);
   const simulated = Boolean(window.rastaPreviewControl);
-  const usesKeychain = ["t3", "claude", "zcode"].includes(app.id);
+  const usesKeychain = ["t3", "zcode"].includes(app.id);
   const headings: Record<string, string> = {
     queued: "Removal queued",
     checking: restoring ? `Removing Rasta from ${app.name}` : launchCheck ? `Checking installation for ${app.name}` : `Finding Rasta for ${app.name}`,
@@ -154,7 +165,7 @@ export function ConnectionSettings({
     installing: restoring
       ? "Restoring the original app"
       : `Installing Rasta for ${app.name}`,
-    reopening: `Checking Rasta in ${app.name}`,
+    reopening: connecting ? connectionActivity : `Checking Rasta in ${app.name}`,
     complete: restoring
       ? `Rasta removed from ${app.name}`
       : `Rasta is installed in ${app.name}`,
@@ -179,7 +190,7 @@ export function ConnectionSettings({
       <div className="space-y-3 rounded-[22px] bg-muted/65 p-1.5">
         <ol
           aria-label={restoring ? "Removal stages" : "Installation stages"}
-          className={cn("grid px-1 pt-3 pb-2 sm:px-3", restoring ? "grid-cols-3" : "grid-cols-4")}
+          className={cn("grid px-1 pt-3 pb-2 sm:px-3", restoring ? "grid-cols-3" : app.id === "claude" ? "grid-cols-5" : "grid-cols-4")}
         >
           {steps.map(([title, description, Icon], i) => (
             <li
@@ -214,7 +225,7 @@ export function ConnectionSettings({
                 >
                   {title}
                 </p>
-                <p className="mt-1 hidden max-w-32 text-[11px] leading-relaxed text-muted-foreground sm:block">
+                <p className={cn("mt-1 hidden max-w-32 text-[11px] leading-relaxed text-muted-foreground sm:block", app.id === "claude" && "sm:hidden")}>
                   {description}
                 </p>
               </div>
@@ -239,13 +250,14 @@ export function ConnectionSettings({
         <section
           className="flex min-w-0 flex-col rounded-[16px] bg-card p-5 sm:p-6"
           aria-label={restoring ? "Removal status" : "Installation status"}
+          aria-busy={connecting || undefined}
         >
           <div className="mb-5 flex items-center justify-between">
             <span className="text-xs text-muted-foreground">
               Rasta for {app.name}
             </span>
             <Badge variant="secondary" className="text-[10px]">
-              {ready
+              {setupCode ? "Action needed" : ready
                 ? "Prepared"
                 : failed
                   ? "Action needed"
@@ -256,15 +268,23 @@ export function ConnectionSettings({
                       : "Not installed"}
             </Badge>
           </div>
+          {setupCode ? <>
+            <ClaudeSetupGuide app={app} code={setupCode} busy={busy} perform={perform} />
+            <div className="mt-5">{hostVersion}</div>
+          </> : <>
           <MotionEntry key={phase} className="min-h-40 min-[480px]:min-h-28 sm:min-h-[5.5rem]">
             <h3 className="text-xl font-semibold tracking-tight">
               {headings[phase] ||
-                (app.installed
+                (app.id === "claude" && app.localTestBuildAvailable
+                  ? "Update your Claude connection"
+                : app.installed
                   ? `Rasta is installed in ${app.name}`
                   : !app.app
                     ? app.error
                       ? `Couldn’t read ${app.name} details`
                       : `Install ${app.name} first`
+                    : app.id === "claude" && app.localTestBuildAvailable
+                      ? "Update your Claude connection"
                     : app.recovery
                       ? "Restore reading support"
                       : `Install Rasta for ${app.name}`)}
@@ -273,13 +293,15 @@ export function ConnectionSettings({
               {ready
                 ? simulated
                   ? `Simulation: choose Simulate Launch to finish the demo installation. Your installed apps are not changed.`
+                  : app.id === "claude"
+                    ? "Choose Launch Claude to install the connection. If access is needed, approve it here before Claude opens. Your reading settings are kept."
                   : `Choose Launch ${app.name} to close the app, install Rasta and reopen it. Save any work you need before continuing.${usesKeychain ? " macOS may ask you to authorize Keychain access for this installation." : ""}`
                 : phase === "authorizing-keychain"
                   ? simulated
                     ? "Simulating the macOS authorization for this app."
                     : `Approve the macOS request if prompted. This gives the prepared copy of ${app.name} access to its existing Keychain item.`
                 : phase === "reopening" && !restoring
-                  ? `Waiting for ${app.name} to confirm that Rasta reading support has started.`
+                  ? connecting ? "Claude is starting and Rasta is connecting your reading controls." : `Waiting for ${app.name} to confirm that Rasta reading support has started.`
                   : phase === "waiting-for-quit"
                     ? restoring
                       ? `Wait for ${app.name} to close so Rasta can restore its original files.`
@@ -304,8 +326,10 @@ export function ConnectionSettings({
                           : `Install ${app.name} on this Mac, then refresh the app list.`
                         : phase === "cancelled"
                           ? "Preparation stopped before installation. Choose Prepare Rasta when you are ready."
+                            : app.id === "claude" && app.localTestBuildAvailable && !isWorking
+                            ? "A connection update is included with this Rasta app. Choose Update Claude connection. Rasta keeps your reading settings and guides you if macOS needs a new approval."
                             : app.installed && (!isWorking || complete)
-                            ? "Open the Reading tab to change your font, text size and reading direction."
+                            ? app.id === "claude" ? "Open Claude from its usual icon. Rasta connects in the background. Use Reading to change your settings." : "Open the Reading tab to change your font, text size and reading direction."
                             : launchCheck
                               ? `Checking that ${app.name} still matches the prepared installation.`
                               : phase === "checking"
@@ -407,7 +431,7 @@ export function ConnectionSettings({
                     app.localTestBuildAvailable && (
                       <Button onClick={() => void perform(app, "repair")}>
                         <Download className="size-4" />
-                        Prepare test build
+                        {app.id === "claude" ? "Update Claude connection" : "Prepare test build"}
                       </Button>
                     )
                   ) : !app.installed || newer(update, app.version) ? (
@@ -442,8 +466,19 @@ export function ConnectionSettings({
               )}
             </div>
           </div>
+          </>}
         </section>
       </div>
+      {app.id === "claude" && <Accordion type="single" collapsible value={accessDetails} onValueChange={setAccessDetails}>
+        <AccordionItem value="access" className="rounded-xl bg-muted/65 px-4">
+          <AccordionTrigger className="py-3 text-sm font-medium">Why Rasta needs access</AccordionTrigger>
+          <AccordionContent expanded={accessDetails === "access"} className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+            <p>Rasta needs Accessibility to select Claude’s built-in debugger menu automatically and connect your reading controls when Claude starts.</p>
+            <p>You enable Claude’s Developer Mode yourself. Rasta verifies the official app, keeps its files and signature unchanged, and closes the local debug port after connecting. It does not bypass sign-in or unlock paid features.</p>
+            <p>Accessibility is a broad macOS permission. Rasta’s Claude automation uses it for that menu, not to send messages or control other apps. You can turn off Rasta’s access in System Settings at any time; automatic connection will stop.</p>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>}
       {current?.notice && !failed && (
         <Alert>
           <AlertCircle className="size-4" />

@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import * as asar from '@electron/asar';
 import { signedManifest } from '../tools/release-manifest.mjs';
 import { nativeFixture } from './helpers/native-fixture.js';
-import { scanConnections, downloadConnection, cachedConnection, managerPaths, managerStatus, connectionOperation, manageConnection, removeConnections } from '../bin/lib/manager.js';
+import { scanConnections, downloadConnection, cachedConnection, managerPaths, managerStatus, confirmedStartupAfterFailure, connectionOperation, manageConnection, removeConnections } from '../bin/lib/manager.js';
 import { saveJSON } from '../bin/lib/gui-runtime.js';
 import { appFingerprint } from '../bin/lib/update-events.js';
 import { installationIssue } from '../ui/manager/src/copy.ts';
@@ -318,6 +318,33 @@ test('a replacement Local Test build opens a fresh Claude installation after an 
     assert.equal(status('replacement-build').download, null, 'a failed download can identify its build without a worker');
 });
 
+test('Library hides a removal failure superseded by a completed installation of the same host', t => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-superseded-removal-'));
+    const previous = process.env.ARTL_CODEX_STATE_HOME;
+    process.env.ARTL_CODEX_STATE_HOME = home;
+    t.after(() => {
+        if (previous === undefined) delete process.env.ARTL_CODEX_STATE_HOME;
+        else process.env.ARTL_CODEX_STATE_HOME = previous;
+        fs.rmSync(home, { recursive: true, force: true });
+    });
+    const app = path.join(home, 'ChatGPT.app');
+    const support = path.join(home, 'Library/Application Support/Rasta');
+    const createdAt = Date.now() - 120000;
+    const job = { id: 'old-removal', action: 'remove', app, support, createdAt };
+    saveJSON(path.join(managerPaths().support, 'job-codex.json'), job);
+    const status = path.join(support, 'gui-status.json');
+    const scan = () => [{ id: 'codex', app, installed: true }];
+    const operation = () => managerStatus({ scan }).apps[0].operation;
+    const completed = { id: 'new-install', action: 'repair', phase: 'complete', restored: false };
+
+    saveJSON(status, { ...completed, at: new Date(createdAt - 1000).toISOString() });
+    assert.equal(operation().code, 'installer-not-started');
+    saveJSON(status, { ...completed, at: new Date().toISOString() });
+    assert.equal(operation(), null);
+    saveJSON(status, { id: job.id, action: 'remove', phase: 'failed', code: 'installer-stopped' });
+    assert.equal(operation().code, 'installer-stopped');
+});
+
 test('connection cache is target-specific, validates bytes, preserves a previous package on failed download and never upgrades the core', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-manager-cache-')), old = process.env.ARTL_CODEX_STATE_HOME;
     process.env.ARTL_CODEX_STATE_HOME = root;
@@ -517,4 +544,27 @@ test('the public feed replaces a bundled fallback only after signature verificat
     assert.equal((await offer(async () => Response.json(next.envelope))).manifest.agentVersion, '1.0.1');
     await assert.rejects(offer(async () => Response.json({ ...next.envelope, signature: 'invalid' })),
         { code: 'release-verification-failed' });
+});
+
+
+test('launcher startup confirmation requires current signed receipt, configuration and fresh renderer', t => {
+    const support = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-launcher-startup-'));
+    t.after(() => fs.rmSync(support, { recursive: true, force: true }));
+    const app = path.join(support, 'Claude.app'), runtime = path.join(support, 'runtime');
+    const item = { id: 'claude', installed: true, app, version: '1.0.0', runtime };
+    const job = { app, support, createdAt: 1000 };
+    const operation = { phase: 'failed', installed: true, code: 'startup-unconfirmed', at: new Date(2000).toISOString() };
+    let receipt = { app, runtime, agentVersion: item.version };
+    const confirm = () => confirmedStartupAfterFailure(item, job, operation, { launcherReceipt: () => receipt });
+    const ready = value => saveJSON(path.join(support, 'renderer-ready.json'), { app, agentVersion: item.version, at: 3000, ...value });
+    saveJSON(path.join(support, 'gui-config.json'), { app, runtime });
+    ready({ at: 1999 }); assert.equal(confirm(), false, 'readiness before the failed installation is stale');
+    ready({}); assert.equal(confirm(), true, 'a launcher needs no modified-vendor state file');
+    ready({ app: app + '-other' }); assert.equal(confirm(), false);
+    ready({ agentVersion: '0.9.0' }); assert.equal(confirm(), false);
+    ready({}); receipt = { ...receipt, runtime: runtime + '-other' }; assert.equal(confirm(), false);
+    receipt = { ...receipt, runtime }; saveJSON(path.join(support, 'gui-config.json'), { app, runtime: runtime + '-old' });
+    assert.equal(confirm(), false, 'another same-version runtime cannot confirm this connection');
+    saveJSON(path.join(support, 'gui-config.json'), { app, runtime });
+    assert.equal(confirmedStartupAfterFailure(item, job, operation, { launcherReceipt: () => { throw Error('Invalid signature'); } }), false);
 });

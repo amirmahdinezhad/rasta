@@ -8,7 +8,7 @@ macOS desktop
 
 ## Product Purpose
 
-Rasta adds right-to-left reading to eight macOS AI agent apps, including Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, Grok Bot, and Gemini. Library manages each connection independently in a native AppKit window using WKWebView. The Apple Silicon 1.0.0 release candidate and signed local test builds cover all eight connections. The native Gemini adapter requires Apple Silicon and applies reading preferences to sent prompts, replies and drafts.
+Rasta adds right-to-left reading to seven macOS AI agent apps, including Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot. Library manages each connection independently in a native AppKit window using WKWebView. The Apple Silicon 1.0.1 release candidate and signed local test builds cover all seven connections.
 
 ## Operating Context
 
@@ -26,21 +26,23 @@ Enable RTL (Right-to-left reading in Library) controls both Force RTL and Type @
 
 While Enable RTL is on, Force RTL takes precedence over per-response direction choices and hides their controls. Turning Force RTL off restores the previous choices and controls.
 
-In Gemini, hovering a response reveals its direction button beside the first line, on an edge that clears the rendered text. The button stays in place as the pointer moves within the response and stays hidden when both edges are occupied.
-
 The shared host panel's Close button shows a distinct hover fill in light and dark appearances, including while it has keyboard focus.
 
 Re-selecting the effective reading font, size or spacing closes the menu without saving an override or showing a save notification.
 Re-selecting the active appearance leaves the saved preference untouched.
 
-Assistant responses have an independent left-to-right or right-to-left control across the eight Library hosts. The choice survives reopening in hosts that expose stable response IDs. Antigravity and the native Gemini adapter keep the choice while the response is rendered.
+Assistant responses have an independent left-to-right or right-to-left control across the seven Library hosts. The choice survives reopening in hosts that expose stable response IDs. Antigravity keeps the choice while the response is rendered.
 The direction control starts hidden, including after a direction has been saved. Hovering over a response reveals that response's control. In Electron hosts, keyboard focus also reveals the button.
 In ZCode, the direction control appears at the bottom right of each assistant response, below its content and any host actions.
 
 The Library and shared host panel display the full face name for each imported reading font. Each imported TTF or OTF file is a separate choice, and that file supplies the face used for reading on its connection. Adding or removing a font keeps the reading panel open and returns focus to the Font control.
 The desktop font chooser limits selection to TTF and OTF files. The shared host panel presents reading preference and font errors in toasts, including the reason each font failed to import.
 
+Shared host panel toasts use a two-second display duration before dismissal. Sonner retains its pointer-hover and focus pause behavior and the manual close control.
+
 The in-app Rasta shortcut appears only on a visible chat surface, including an empty chat with its composer. Leaving chat hides the shortcut and dismisses its open panel.
+
+In Grok Bot, the Rasta shortcut stays above the visible composer dock as its height changes. The shared panel opens above the shortcut and fits the available viewport. Other hosts retain their existing placement.
 
 Provider cards show the app logo, connection status and settings. The switch starts installation for supported connections that are not installed. Installed connections show a trash button that opens removal confirmation.
 
@@ -56,12 +58,22 @@ In the signed local test manager, Library offers preparation for an installed co
 
 ## Brand Commitments
 
-Keep the Rasta identity, actual provider logos, English interface copy and the established neutral surfaces with a blue accent. The user rejected purple and multiple color themes.
+Keep the Rasta identity, actual provider logos, English interface copy and the established achromatic surfaces and actions. Installation progress uses the same neutral theme tokens with stronger contrast. Do not introduce blue or another hue for activity emphasis. The user rejected purple and multiple color themes.
 
-Use a black tile and three white strokes for app icons and documentation artwork. The Library header and in-app reading controls use appearance-adaptive marks.
+Use a black tile and three white strokes for Rasta manager icons and documentation artwork. Connection launchers use the original host icon and the original bundle display name followed by `(with Rasta)`, preserving qualifiers such as `(Beta)`. The Library header and in-app reading controls use appearance-adaptive marks.
 
 ## Accessibility & Inclusion
 
 Keep keyboard access, visible focus, explicit control names and reduced-motion support. Reading preferences and updates remain independent for each connection.
 
 Typography menus in the shared host panel enter with the same short vertical motion and fade. Their width and horizontal position stay fixed during entry. Keyboard openings and reduced-motion mode show the menu immediately.
+
+## Claude local original-icon candidate
+
+Owner selection, 2026-12-01: allow Accessibility before the first requested Claude launch and use the original Claude icon afterward. The local inspector candidate moves its scoped native connector into user support/helpers, retaining a transactional migration from the earlier Applications launcher. It preserves the official host bundle and per-app preferences. Native acceptance remains pending; Developer Mode can still need one-time setup after opening Claude. Evidence: docs/verification/claude-primary-icon.
+
+## Claude connection owned by Rasta
+
+Owner selection, 2026-12-01: replace the previous hidden Claude launcher with native functionality inside Rasta itself. The local candidate requests Rasta Accessibility before a closed Claude is opened, watches starts of the original signed host, migrates the recognized old launcher transactionally and creates no separate Claude (with Rasta) app through Library. Closing the manager window keeps observation active; explicit Quit stops it until reopen. A scoped login agent starts the same Rasta at login after setup succeeds. Native owner acceptance is pending. Evidence: docs/verification/claude-manager-owned.
+
+Claude manager-owned test feedback, 2026-12-01: owner reported successful testing of the delivered candidate. Record general acceptance only; no individual checklist results or publication approval were inferred. The owner then requested a concise access explanation in Claude settings. Copy describes actual menu automation, unchanged official app/signature, no sign-in/paid-feature bypass, broad macOS permission and revocation; it makes no blanket legal guarantee.

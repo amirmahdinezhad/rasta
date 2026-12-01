@@ -7,7 +7,7 @@ import { targetDefinition } from './targets.js';
 
 /** Read Google host identities without launching, modifying or adopting their data. */
 export function resolveGoogleApp(id, explicit = null, { roots = ['/Applications', path.join(os.homedir(), 'Applications')], readPlist = file => JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } = {}) {
-    if (!['antigravity', 'gemini'].includes(id)) throw Error('Unknown Google connection.');
+    if (id !== 'antigravity') throw Error('Unknown Google connection.');
     const target = targetDefinition(id);
     const candidates = explicit ? [explicit] : roots.map(root => path.join(root, `${target.name}.app`));
     for (const app of candidates) {
@@ -22,7 +22,6 @@ export function resolveGoogleApp(id, explicit = null, { roots = ['/Applications'
             const version = plist.CFBundleShortVersionString, build = plist.CFBundleVersion;
             if (typeof version !== 'string' || !version || typeof build !== 'string' || !build) throw Error(`Missing ${target.name} version/build.`);
             const bundle = { app, executable, version, build, bundleId: plist.CFBundleIdentifier, target: id };
-            if (id === 'gemini') return { ...bundle, native: true };
             const archive = path.join(app, 'Contents/Resources/app.asar');
             asar.uncache(archive);
             const pkg = JSON.parse(asar.extractFile(archive, 'package.json'));

@@ -70,10 +70,13 @@ import {
   newer,
   rpc,
   connectionPhase,
+  claudeConnecting,
   preparedForFirstInstall,
+  isRemoval,
   type Connection,
 } from "./model";
 import { PreviewControls } from "./PreviewControls";
+import { InstallationCardProgress } from "./InstallationCardProgress";
 const appearanceOptions = [
   { value: "system", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
@@ -228,9 +231,14 @@ export default function App() {
     };
   }, []);
   const open = (a: Connection, connection = false) => {
-    returnFocus.current = document.activeElement as HTMLElement;
+    const active = document.activeElement as HTMLElement | null;
+    // WebKit pointer clicks can leave focus on the surrounding tab panel.
+    returnFocus.current = document.getElementById(`card-${a.id}`)?.contains(active)
+      ? active
+      : document.getElementById(`tab-${a.id}`);
     setSelected(a.id);
-    setTab(connection || a.removalPhase || !a.installed ? "connection" : "reading");
+    const claudeSetup = a.id === "claude" && (a.startup?.phase === "needs-action" || claudeConnecting(a) || a.localTestBuildAvailable || connectionPhase(a)?.code?.startsWith("claude-"));
+    setTab(connection || claudeSetup || a.removalPhase || !a.installed ? "connection" : "reading");
   };
   useEffect(() => {
     window.rastaOpenConnection = (id, view = "connection") => {
@@ -248,6 +256,7 @@ export default function App() {
     if (a.removalPhase) return a.removalPhase === "queued" ? "Removal queued" : "Removing Rasta";
     const current = connectionPhase(a, busy[a.id]);
     if (current?.phase === "failed") return "Action needed";
+    if (current?.phase === "reopening" && claudeConnecting(a)) return "Connecting Rasta";
     if (busy[a.id] || running(a)) {
       if (current?.phase === "ready-to-install") return "Ready for Launch";
       if (current?.phase === "reopening") return "Checking startup";
@@ -298,7 +307,8 @@ export default function App() {
     event.preventDefault();
     requestAnimationFrame(() => {
       const trigger = returnFocus.current;
-      const target = trigger?.isConnected && !trigger.matches(":disabled")
+      const target = trigger?.isConnected && trigger !== document.body &&
+        trigger !== document.documentElement && !trigger.matches(":disabled")
         ? trigger
         : fallback;
       target?.focus({ preventScroll: true });
@@ -405,20 +415,27 @@ export default function App() {
               <TabsContent key={collection} value={collection} className="m-0" aria-busy={loadingStatus}>
                 <h2 className="sr-only">Your apps</h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {visibleApps.map((a) => (
+                  {visibleApps.map((a) => {
+                    const current = connectionPhase(a, busy[a.id]);
+                    const installation = !loadingStatus && !a.removalPhase && !isRemoval(current) &&
+                      Boolean(busy[a.id] || running(a) || claudeConnecting(a)) &&
+                      !["failed", "cancelled", "complete"].includes(current?.phase || "");
+                    const installing = installation && current?.phase !== "ready-to-install";
+                    return (
                     <Card
                       key={a.id}
                       id={"card-" + a.id}
                       className={cn(
                         "group/card relative isolate gap-0 overflow-hidden rounded-[22px] bg-card px-3.5 py-3 shadow-(--shadow-panel) before:pointer-events-none before:absolute before:inset-0 before:bg-foreground/[0.015] dark:before:bg-foreground/[0.045] before:opacity-0 before:transition-opacity before:duration-(--motion-hover) before:ease-in-out hover:before:opacity-100 has-focus-visible:before:opacity-100 motion-reduce:before:transition-none keyboard:before:transition-none",
                         selected === a.id && "before:opacity-100",
+                        installation && "ring-2 ring-primary/40",
                       )}
                     >
                       <Button
                         id={"tab-" + a.id}
                         variant="ghost"
                         disabled={loadingStatus}
-                        onClick={() => open(a, Boolean(busy[a.id]) || running(a))}
+                        onClick={() => open(a, Boolean(busy[a.id]) || running(a) || Boolean(claudeConnecting(a)))}
                         className="absolute inset-0 z-10 h-full w-full rounded-[22px] p-0 hover:bg-transparent dark:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-safe:enabled:active:scale-100"
                         aria-label={`Open ${a.name} settings`}
                         aria-haspopup="dialog"
@@ -442,12 +459,16 @@ export default function App() {
                                   role="status"
                                   className={cn(
                                     "mt-1 flex items-center gap-1.5 text-[11px] font-normal",
-                                    a.installed && !a.removalPhase
+                                    installation ? "font-medium text-foreground" : a.installed && !a.removalPhase
                                       ? "text-emerald-700 dark:text-emerald-400"
                                       : "text-muted-foreground",
                                   )}
                                 >
-                                  {a.removalPhase === "removing" ? (
+                                  {installation ? (
+                                    current?.phase === "ready-to-install"
+                                      ? <Hourglass aria-hidden className="size-3.5 shrink-0" />
+                                      : <ActivityIcon className="size-3.5 shrink-0" />
+                                  ) : a.removalPhase === "removing" ? (
                                     <ActivityIcon className="size-3.5 shrink-0" />
                                   ) : a.removalPhase === "queued" ? (
                                     <Hourglass aria-hidden className="size-3.5 shrink-0" />
@@ -490,8 +511,15 @@ export default function App() {
                           </div>
                         </div>
                       </CardContent>
-                      <CardFooter className="pointer-events-none relative z-20 min-h-8 justify-between rounded-[12px] bg-muted/75 px-3.5 py-2 text-xs font-medium text-muted-foreground transition-[color,background-color] duration-(--motion-hover) ease-in-out group-hover/card:bg-accent group-hover/card:text-foreground group-has-focus-visible/card:bg-accent group-has-focus-visible/card:text-foreground motion-reduce:transition-none keyboard:transition-none">
-                        {loadingStatus ? (
+                      <CardFooter className={cn(
+                        "pointer-events-none relative z-20 min-h-8 justify-between rounded-[12px] px-3.5 py-2 text-xs font-medium transition-[color,background-color] duration-(--motion-hover) ease-in-out motion-reduce:transition-none keyboard:transition-none",
+                        installation
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-muted/75 text-muted-foreground group-hover/card:bg-accent group-hover/card:text-foreground group-has-focus-visible/card:bg-accent group-has-focus-visible/card:text-foreground",
+                      )}>
+                        {installing && current ? (
+                          <InstallationCardProgress app={a} current={current} />
+                        ) : loadingStatus ? (
                           <>
                             <Skeleton className="h-3 w-28 max-w-full" />
                             <Skeleton className="size-3.5 shrink-0" />
@@ -514,6 +542,10 @@ export default function App() {
                                     ? "Continue installation"
                                     : busy[a.id] || running(a)
                                       ? "View installation"
+                                      : a.id === "claude" && a.startup?.phase === "needs-action"
+                                        ? "Continue setup"
+                                      : a.id === "claude" && a.localTestBuildAvailable
+                                        ? "Update connection"
                                       : a.installed
                                         ? "Reading preferences"
                                         : "Install Rasta"}
@@ -523,7 +555,8 @@ export default function App() {
                         )}
                       </CardFooter>
                     </Card>
-                  ))}
+                    );
+                  })}
                 </div>
                 {visibleApps.length === 0 && (
                   <div className="rounded-[22px] border border-dashed px-6 py-12 text-center">
@@ -650,6 +683,7 @@ export default function App() {
                 </ScrollArea>
               </Tabs>
             )}
+            {app && <Toaster theme={dark ? "dark" : "light"} dialog />}
           </DialogContent>
         </Dialog>
         <Dialog open={settings} onOpenChange={setSettings}>
@@ -747,6 +781,7 @@ export default function App() {
                 </div>
               </div>
             </ScrollArea>
+            {settings && <Toaster theme={dark ? "dark" : "light"} dialog />}
           </DialogContent>
         </Dialog>
         <AlertDialog
@@ -827,7 +862,7 @@ export default function App() {
           clearFailure={manager.clearFailure}
         />
       )}
-      <Toaster theme={dark ? "dark" : "light"} />
+      {!app && !settings && <Toaster theme={dark ? "dark" : "light"} />}
     </TooltipProvider>
   );
 }

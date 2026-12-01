@@ -1,7 +1,7 @@
 # Public connection packages and local testing
 
 Open Rasta.app and select the host in Library. Library verifies the signed
-package and stages the connection before asking for Launch. The Apple Silicon 1.0.0 candidate includes all eight connections. The exact
+package and stages the connection before asking for Launch. The Apple Silicon 1.0.1 candidate includes all seven connections. The exact
 signed candidate is shared directly with the owner for Library acceptance.
 
 Keep the previous connection installed until starting the replacement in

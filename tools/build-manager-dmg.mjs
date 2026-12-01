@@ -1,3 +1,4 @@
+import { buildNative } from './shared-build.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -18,7 +19,7 @@ try {
     run('/usr/bin/ditto', [app, path.join(content, 'Rasta.app')]);
     fs.symlinkSync('/Applications', path.join(content, 'Applications'));
     const artwork = path.join(stage, 'artwork');
-    run('/usr/bin/xcrun', ['swiftc', path.join(root, 'native/DiskImageArtwork.swift'), '-o', artwork]);
+    buildNative('DiskImageArtwork.swift', artwork, process.arch === 'arm64' ? 'arm64' : 'x86_64', { optimize: '-Onone' });
     run(artwork, [path.join(content, '.background/install.png')]);
     const writable = path.join(stage, 'layout.dmg');
     run('/usr/bin/hdiutil', ['create', '-volname', volume, '-srcfolder', content, '-format', 'UDRW', '-fs', 'HFS+', writable]);

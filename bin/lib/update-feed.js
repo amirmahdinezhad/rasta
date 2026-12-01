@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { createPublicKey, verify, createHash } from 'node:crypto';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { connectionError } from './connection-errors.js';
+import { targets } from './targets.js';
 
 export const VENDOR_KEY = 'mNfr1v9t63BfgDtlw4C8lRvSY6uMggIXABDOCi3tS6k=';
 export const VENDOR_HOSTS = new Set(['updates.oaistatic.com', 'persistent.oaistatic.com']);
@@ -57,7 +58,7 @@ export function verifyReleaseEnvelope(envelope, key, platform, target = 'codex')
     if (!verify(null, body, edKey(key), Buffer.from(envelope.signature, 'base64'))) throw new Error('Rasta release signature is invalid.');
     const manifest = JSON.parse(body.toString());
     if ((manifest.target || 'codex') !== target) throw new Error('The Rasta release belongs to another application.');
-    if ((manifest.target !== undefined && !['codex', 't3', 'antigravity', 'claude', 'opencode', 'zcode', 'grokbot', 'gemini'].includes(manifest.target)) || manifest.schema !== 1 || !/^\d+\.\d+\.\d+$/.test(manifest.agentVersion)
+    if ((manifest.target !== undefined && !Object.hasOwn(targets, manifest.target)) || manifest.schema !== 1 || !/^\d+\.\d+\.\d+$/.test(manifest.agentVersion)
         || !Array.isArray(manifest.supportedAppVersions) || !manifest.supportedAppVersions.every(v => /^\d+(?:\.\d+){1,4}$/.test(v))) throw new Error('Unsupported Rasta release manifest.');
     if (manifest.blockedAppVersions !== undefined && (!Array.isArray(manifest.blockedAppVersions) || !manifest.blockedAppVersions.every(v => /^\d+(?:\.\d+){1,4}$/.test(v)))) throw new Error('Invalid incompatible app versions.');
     const artifact = manifest.downloads?.[platform];

@@ -91,47 +91,6 @@ describe('Codex in-app resources', () => {
         } finally { await Promise.all(children.map(stop)); fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
-    it('lets Gemini install with background helpers alive, while still waiting for its main process', { skip: os.platform() !== 'darwin' }, async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-gemini-processes-')));
-        const bundle = { app: path.join(dir, 'Gemini.app'), target: 'gemini' };
-        const children = [];
-        try {
-            const source = path.join(dir, 'sleeper.c');
-            const sleeper = path.join(dir, 'sleeper');
-            fs.writeFileSync(source, '#include <unistd.h>\nint main(void) { sleep(20); return 0; }\n');
-            execFileSync('/usr/bin/xcrun', ['clang', source, '-o', sleeper], { stdio: 'pipe' });
-            const executables = ['Contents/Helpers/crashpad_handler',
-                'Contents/Helpers/GeminiAppLauncher.app/Contents/MacOS/GeminiAppLauncher',
-                'Contents/PlugIns/GeminiWidgetExtension.appex/Contents/MacOS/GeminiWidgetExtension',
-                'Contents/MacOS/Gemini'].map(relative => path.join(bundle.app, relative));
-            for (const executable of executables) {
-                fs.mkdirSync(path.dirname(executable), { recursive: true });
-                fs.copyFileSync(sleeper, executable);
-            }
-            for (const executable of executables) {
-                const child = spawn(executable, [], { stdio: 'ignore' });
-                children.push(child);
-                await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
-            }
-            assert.equal(codexProcesses(bundle, { includeBackground: true }).length, 4);
-            assert.deepEqual(codexProcesses(bundle).map(process => process.executable), ['Contents/MacOS/Gemini']);
-            const main = children.pop();
-            const closed = new Promise(resolve => main.once('exit', resolve));
-            main.kill('SIGTERM');
-            await closed;
-            assert.equal(codexProcesses(bundle, { includeBackground: true }).length, 3);
-            assert.equal(isCodexRunning(bundle), false, 'the macOS widget can outlive the main app');
-        } finally {
-            await Promise.all(children.map(child => {
-                if (child.exitCode !== null || child.signalCode !== null) return;
-                const closed = new Promise(resolve => child.once('exit', resolve));
-                child.kill('SIGTERM');
-                return closed;
-            }));
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
-    });
-
     it('removes invalid Team-bound entitlements while retaining ordinary app permissions for local signing', () => {
         const original = { 'com.apple.application-identifier': 'TEAM.app', 'com.apple.developer.team-identifier': 'TEAM',
             'com.apple.developer.aps-environment': 'production', 'com.apple.security.application-groups': ['TEAM.group'],

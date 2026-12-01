@@ -7,7 +7,6 @@ export const targets = Object.freeze({
     opencode: Object.freeze({ id: 'opencode', name: 'OpenCode', packageName: '@opencode-ai/desktop', alternatePackageName: '@opencode/desktop', bundleId: 'ai.opencode.desktop', support: 'Rasta OpenCode', setup: 'Rasta OpenCode Setup.app', feed: 'rasta-opencode-release.json' }),
     zcode: Object.freeze({ id: 'zcode', name: 'ZCode', packageName: '@zcode/desktop', bundleId: 'dev.zcode.app', support: 'Rasta ZCode', setup: 'Rasta ZCode Setup.app', feed: 'rasta-zcode-release.json' }),
     grokbot: Object.freeze({ id: 'grokbot', name: 'Grok Bot', packageName: 'sand', bundleId: 'com.anysphere.sand', support: 'Rasta Grok Bot', setup: 'Rasta Grok Bot Setup.app', feed: 'rasta-grokbot-release.json' }),
-    gemini: Object.freeze({ id: 'gemini', name: 'Gemini', bundleId: 'com.google.GeminiMacOS', support: 'Rasta Gemini', setup: 'Rasta Gemini Setup.app', feed: 'rasta-gemini-release.json' }),
 });
 
 /** Reject unknown targets rather than silently operating on Codex. */

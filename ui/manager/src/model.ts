@@ -35,6 +35,7 @@ export type Connection = {
   recovery?: { fingerprint: string; version: string | null };
   autoRecovery?: boolean;
   removalPhase?: "queued" | "removing";
+  startup?: { phase: "connecting" | "attached" | "needs-action"; code?: string; step?: "checking-access" | "opening-claude" | "applying-reading"; at: number };
   operation?: Phase;
   download?: Phase;
   reason?: string;
@@ -174,11 +175,6 @@ export const catalog: Connection[] = [
     description: "Reading direction and fonts for Grok Bot conversations.",
   },
   {
-    id: "gemini",
-    name: "Gemini",
-    description: "Reading direction and fonts for Gemini conversations.",
-  },
-  {
     id: "opencode",
     name: "OpenCode",
     description: "Reading direction and fonts for OpenCode conversations.",
@@ -210,6 +206,12 @@ export const isRemoval = (phase?: Phase) =>
 export const preparedForFirstInstall = (app: Connection) =>
   !app.installed && !app.recovery && app.operation?.phase === "ready-to-install";
 
+export const claudeConnecting = (app: Connection) => app.id === "claude" && app.installed &&
+  app.startup?.phase === "connecting" && !app.removalPhase && !isRemoval(app.operation) &&
+  (!running(app) || app.operation?.phase === "reopening") &&
+  app.startup.at >= (app.operation?.startedAt ?? 0) &&
+  app.startup.at >= (app.requestFailure?.startedAt ?? 0);
+
 function supersededLaunchFailure(failure: Phase, operation?: Phase) {
   return failure.action === "launch" && Boolean(failure.id) &&
     operation?.id === failure.id && operation?.phase !== "ready-to-install";
@@ -224,6 +226,8 @@ export function connectionPhase(
     if (running(app) && isRemoval(app.operation)) return app.operation;
     return { phase: "starting", action: "restore" };
   }
+  if (claudeConnecting(app) && (!busy || busy.startsWith("claude-")))
+    return { phase: "reopening", action: "setup", installed: true, startedAt: app.startup!.at };
   if (app.requestFailure && !supersededLaunchFailure(app.requestFailure, app.operation)) return app.requestFailure;
   if (busy === "launch" && app.operation?.phase === "ready-to-install")
     return { ...app.operation, phase: "checking", progress: 1 };
@@ -237,6 +241,8 @@ export function connectionPhase(
     return { phase: "checking" };
   }
   if (running(app)) return app.operation;
+  if (app.installed && app.startup?.phase === "needs-action")
+    return { phase: "failed", action: "setup", installed: true, code: app.startup.code, startedAt: app.startup.at };
   if (app.download?.phase === "failed" && (app.download.startedAt ?? 0) >= (app.operation?.startedAt ?? 0)) return app.download;
   if (
     app.operation?.phase === "complete" &&
@@ -337,7 +343,9 @@ export function useManager() {
       });
     let launchFailure: Phase | undefined;
     try {
-      if (
+      if (action.startsWith("claude-")) {
+        await rpc({ action: "claude-setup", target: app.id, input: { step: action.slice(7) } });
+      } else if (
         action === "connect" ||
         action === "download" ||
         action === "redownload"

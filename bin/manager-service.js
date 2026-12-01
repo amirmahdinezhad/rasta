@@ -1,9 +1,14 @@
 import fs from 'node:fs';
 import { connectionFailure } from './lib/connection-errors.js';
 import { savedConnectionStates, managerStatus, downloadConnection, manageConnection, removeConnections, checkConnection, downloadManagerUpdate, installManagerUpdate, managerPaths, scanConnections, launchConnection, cancelConnection, managerPreferences, changeConnectionPreferences } from './lib/manager.js';
+import { continueClaudeSetup } from './lib/claude-setup.js';
 const request = JSON.parse(fs.readFileSync(0, 'utf8'));
 const main = async () => {
     const { action, target } = request;
+    if (action === 'claude-setup') {
+        if (target !== 'claude') throw Error('This setup action belongs to Claude.');
+        return continueClaudeSetup(request.input?.step);
+    }
     if (action === 'status') return managerStatus();
     if (action === 'check') { const { manifest } = await checkConnection(target); return { version: manifest.agentVersion }; }
     if (action === 'download') return downloadConnection(target);

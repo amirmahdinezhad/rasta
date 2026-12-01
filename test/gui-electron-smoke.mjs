@@ -55,6 +55,23 @@ assert.equal(await evaluate("document.querySelector('.artl-widget-trigger').hidd
 for(let n=0;n<100;n++){if(await evaluate("document.querySelector('.artl-update-badge').getBoundingClientRect().width > 0"))break;await pause(50)}
 assert.equal(await evaluate("document.querySelector('.artl-update-badge').getBoundingClientRect().width > 0"),true);
 assert.equal(await evaluate("document.querySelectorAll('.artl-widget-panel,.artl-version,.artl-accent-swatch,#artl-font-add,#artl-update-check,#artl-update-restore').length"),0);
+if(!${JSON.stringify(t3)}) {
+ // The installed ChatGPT shell uses different markers from Codex's Work threads.
+ await evaluate("document.querySelector('textarea').removeAttribute('data-codex-composer'); document.querySelector('textarea').setAttribute('data-chatgpt-composer', '')");
+ await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),false,'ChatGPT empty Chat and Work composers keep Rasta visible');
+ await evaluate("document.querySelector('textarea').removeAttribute('data-chatgpt-composer')");await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),true,'an unrelated text field does not qualify as a chat');
+ await evaluate("document.querySelector('textarea').setAttribute('data-chatgpt-composer', '')");await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),false,'adding the composer marker restores Rasta without remounting');
+ await evaluate("document.querySelector('textarea').setAttribute('data-app-shell-active-page', 'false')");await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),true,'inactive ChatGPT pages stay hidden');
+ await evaluate("document.querySelector('textarea').removeAttribute('data-app-shell-active-page')");
+ await evaluate("const settings = document.createElement('div'); settings.id='host-settings'; settings.setAttribute('aria-modal','true'); settings.textContent='Settings'; document.body.appendChild(settings)");await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),true,'host settings hide the ChatGPT shortcut');
+ await evaluate("document.getElementById('host-settings').remove()");await pause(100);
+ assert.equal(await evaluate("document.querySelector('.artl-widget-container').hidden"),false);
+}
 await evaluate("document.querySelector('.artl-widget-trigger').click()");
 for(let n=0;n<100;n++){if(await evaluate("document.querySelector('.artl-widget-container div').shadowRoot?.activeElement?.dataset.slot==='dialog-close'"))break;await pause(50)}
 fs.writeFileSync(${JSON.stringify(calls + '.delay')}, '');

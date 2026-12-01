@@ -37,7 +37,47 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     var mutating = false
     var pendingTarget: String?
     var pendingView = "connection"
+    var claudeConnection: ClaudeAutoConnection?
+    var claudeTimer: Timer?
+    var claudeReceipt: Data?
     let resources = Bundle.main.resourceURL!
+
+    func refreshClaudeConnection(explicit: Bool = false) {
+        guard !CommandLine.arguments.contains("--self-test"),
+              let data = try? launcherConnectionData(),
+              let saved = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let app = saved["app"] as? String, let runtime = saved["runtime"] as? String
+        else { claudeConnection = nil; claudeReceipt = nil; return }
+        if claudeReceipt != data {
+            let controller = ClaudeAutoConnection(app: app, runtime: runtime, connect: { observe in
+                let current = try launcherConnectionData()
+                guard current == data else { throw CocoaError(.fileReadCorruptFile) }
+                let task = Process(), output = Pipe()
+                task.executableURL = URL(fileURLWithPath: runtime).appendingPathComponent("node")
+                task.arguments = [URL(fileURLWithPath: runtime).appendingPathComponent("bin/claude-launcher.js").path, app] + (observe ? ["--observe"] : [])
+                var environment = ProcessInfo.processInfo.environment.filter { key, _ in
+                    !key.hasPrefix("DYLD_") && !key.hasPrefix("ARTL_") && !["NODE_OPTIONS", "ELECTRON_RUN_AS_NODE"].contains(key)
+                }
+                environment["ARTL_TARGET"] = "claude"
+                environment["ARTL_CLAUDE_AUTOMATION_HELPER"] = Bundle.main.executableURL!.path
+                task.environment = environment
+                task.standardOutput = FileHandle.nullDevice; task.standardError = output
+                try task.run()
+                let error = output.fileHandleForReading.readDataToEndOfFile(); task.waitUntilExit()
+                guard task.terminationStatus == 0 else {
+                    throw NSError(domain: "RastaClaudeConnection", code: 1, userInfo: [NSLocalizedDescriptionKey: String(decoding: error.prefix(1024), as: UTF8.self)])
+                }
+            })
+            controller.invalidConnection = {} // Removing a connection must not terminate the manager.
+            claudeConnection = controller; claudeReceipt = data
+        }
+        if explicit { _ = claudeConnection?.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false) }
+        else { claudeConnection?.check() }
+    }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        refreshClaudeConnection()
+        web?.evaluateJavaScript("window.dispatchEvent(new Event('focus'))", completionHandler: nil)
+    }
     func installApplicationMenu() {
         let menu = NSMenu()
         let applicationItem = NSMenuItem()
@@ -76,6 +116,7 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         web.navigationDelegate = self
         web.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 720, height: 780)
         window.title = "Rasta"
         window.titlebarAppearsTransparent = true
@@ -103,9 +144,14 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         window.contentView = content
         window.delegate = self
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        if !CommandLine.arguments.contains("--claude-background") { window.makeKeyAndOrderFront(nil) }
         web.loadFileURL(resources.appendingPathComponent("runtime/bin/manager/index.html"), allowingReadAccessTo: resources.appendingPathComponent("runtime/bin"))
-        NSApp.activate(ignoringOtherApps: true)
+        if CommandLine.arguments.contains("--claude-background") {
+            window.orderOut(nil)
+            NSApp.setActivationPolicy(.accessory)
+        } else { NSApp.activate(ignoringOtherApps: true) }
+        refreshClaudeConnection()
+        claudeTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refreshClaudeConnection() }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let target = pendingTarget { openConnection(target, view: pendingView); pendingTarget = nil }
@@ -127,7 +173,7 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
             let evidence = result as? String ?? ""
             let report = (try? JSONSerialization.jsonObject(with: Data(evidence.utf8))) as? [String: Any]
             let required = ["bridge", "route", "version", "contextMenuBlocked", "fits"]
-            if error == nil, report?["cards"] as? Int == 8, required.allSatisfy({ report?[$0] as? Bool == true }) {
+            if error == nil, report?["cards"] as? Int == 7, required.allSatisfy({ report?[$0] as? Bool == true }) {
                 self.finishWebSurfaceTest()
             } else if ProcessInfo.processInfo.systemUptime < deadline {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -157,7 +203,11 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     }
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first, url.scheme == "rasta" else { return }
-        guard url.host == "connection", ["codex", "t3", "antigravity", "gemini", "claude", "opencode", "zcode", "grokbot"].contains(String(url.path.dropFirst())) else { return }
+        guard url.host == "connection", ["codex", "t3", "antigravity", "claude", "opencode", "zcode", "grokbot"].contains(String(url.path.dropFirst())) else { return }
+        if url.path == "/claude", URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "connect" && $0.value == "1" }) == true {
+            refreshClaudeConnection(explicit: true)
+        }
+        NSApp.setActivationPolicy(.regular)
         let target = String(url.path.dropFirst())
         let view = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "tab" })?.value == "reading" ? "reading" : "connection"
         if web?.isLoading == false { openConnection(target, view: view) } else { pendingTarget = target; pendingView = view }
@@ -175,8 +225,8 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         picker.allowsOtherFileTypes = false
         picker.beginSheetModal(for: window) { result in completionHandler(result == .OK ? picker.urls : nil) }
     }
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { window.makeKeyAndOrderFront(nil); return true }
-    func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { NSApp.setActivationPolicy(.regular); window.makeKeyAndOrderFront(nil); return true }
+    func windowWillClose(_ notification: Notification) { if claudeConnection != nil { NSApp.setActivationPolicy(.accessory) } else { NSApp.terminate(nil) } }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let allowed = resources.appendingPathComponent("runtime/bin/manager/index.html").standardizedFileURL
         decisionHandler(navigationAction.request.url?.standardizedFileURL == allowed ? .allow : .cancel)
@@ -185,7 +235,7 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
               var body = message.body as? [String: Any], let id = body["id"] as? Int,
               let action = body["action"] as? String,
-              ["status", "check", "download", "install", "repair", "recover", "remove", "launch", "cancel", "preferences", "font-import", "font-select", "font-remove", "reading-save", "core-check", "core-update", "core-install", "remove-connections", "remove-data"].contains(action) else { return }
+              ["claude-setup", "status", "check", "download", "install", "repair", "recover", "remove", "launch", "cancel", "preferences", "font-import", "font-select", "font-remove", "reading-save", "core-check", "core-update", "core-install", "remove-connections", "remove-data"].contains(action) else { return }
         body["managerApp"] = Bundle.main.bundleURL.path
         body["parentPid"] = ProcessInfo.processInfo.processIdentifier
         let mutation = !["status", "check", "core-check", "preferences"].contains(action)
@@ -198,6 +248,7 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
             task.executableURL = runtime.appendingPathComponent("node")
             task.arguments = [runtime.appendingPathComponent("bin/manager-service.js").path]
             task.environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CODEX_") && $0.key != "ELECTRON_RUN_AS_NODE" && $0.key != "ARTL_TARGET" }
+            task.environment?["ARTL_MANAGER_APP"] = Bundle.main.bundleURL.path
             task.standardOutput = output; task.standardInput = stdin; task.standardError = FileHandle.nullDevice
             var response: [String: Any]
             do {
@@ -222,6 +273,23 @@ final class Manager: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WK
     func respond(_ id: Int, _ value: [String: Any]) {
         guard let bytes = try? JSONSerialization.data(withJSONObject: ["id": id, "response": value]), let json = String(data: bytes, encoding: .utf8) else { return }
         web.evaluateJavaScript("window.rastaReply(\(json))", completionHandler: nil)
+    }
+}
+// Permission and debugger commands run as the signed Rasta app, without opening its UI.
+if let action = CommandLine.arguments.dropFirst().first, ["--claude-check-access", "--claude-enable-debugger"].contains(action) {
+    do {
+        if action == "--claude-check-access" {
+            guard CommandLine.arguments.count == 3 || (CommandLine.arguments.count == 4 && CommandLine.arguments[3] == "--request-access") else { exit(20) }
+            try checkClaudeAccess(app: CommandLine.arguments[2], requestAccess: CommandLine.arguments.contains("--request-access"))
+        } else {
+            guard CommandLine.arguments.count == 4, let pid = Int32(CommandLine.arguments[3]), pid > 1 else { exit(20) }
+            try enableClaudeMainDebugger(app: CommandLine.arguments[2], pid: pid)
+        }
+        exit(0)
+    } catch {
+        let reason = [21: "claude-accessibility-required", 22: "claude-developer-mode-required", 23: "claude-menu-unavailable"][(error as NSError).code] ?? "claude-connection-failed"
+        if let data = try? JSONSerialization.data(withJSONObject: ["code": reason, "message": error.localizedDescription]) { FileHandle.standardError.write(data) }
+        exit(20)
     }
 }
 let manager = Manager()

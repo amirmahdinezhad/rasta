@@ -33,7 +33,10 @@ for (const target of ['claude', 'opencode', 'zcode', 'grokbot']) {
             grokbot: `<div id="${id}" class="sand-message-prose">${content}</div>`,
         })[target];
         const composer = target === 'opencode' ? 'data-component="session-composer-dock"' : '';
-        const html = `<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="font-src 'none'"></head><body><p id="chrome">${sample}</p><main>${response('first', `<p id="reading">${sample} Wmix001</p><p id="latin">English text</p><pre><code id="code">const keep = true;</code></pre>`)}${response('second', '<p id="other">Separate answer</p>')}<div ${composer} contenteditable="true" id="composer">${sample}</div></main><iframe src="embedded.html"></iframe></body></html>`;
+        const iconFixture = grok ? '<style>.ui-1qt6sjn{font-family:cursor-icons}</style><button aria-label="Attach"><i id="host-icon" class="ui-icon cursor-icon ui-1qt6sjn" data-icon-name="paperclip">&#xe001;</i></button>' : '';
+        const input = `<div ${composer} contenteditable="true" id="composer">${sample}</div>`;
+        const dock = grok ? `<div class="sand-chat-input-dock" style="position:fixed;inset:auto 0 0;height:128px;padding:16px;box-sizing:border-box">${input}<button aria-label="Send" style="position:absolute;right:16px;bottom:16px;width:32px;height:32px">Send</button></div>` : input;
+        const html = `<html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="font-src 'none'"></head><body>${iconFixture}<p id="chrome">${sample}</p><main>${response('first', `<p id="reading">${sample} Wmix001${grok ? '<i id="reply-icon" class="ui-icon cursor-icon ui-1qt6sjn" data-icon-name="copy">&#xe002;</i>' : ''}</p><p id="latin">English text</p><pre><code id="code">const keep = true;</code></pre>`)}${response('second', '<p id="other">Separate answer</p>')}${dock}</main><iframe src="embedded.html"></iframe></body></html>`;
         fs.writeFileSync(path.join(source, 'out/renderer/index.html'), html);
         fs.writeFileSync(path.join(source, 'out/renderer/embedded.html'), '<html><body>Embedded</body></html>');
         fs.writeFileSync(path.join(source, 'out/renderer/other.html'), html.replace('<iframe src="embedded.html"></iframe>', ''));
@@ -80,6 +83,14 @@ assert.equal(await evaluate("getComputedStyle(document.getElementById('composer'
 assert.equal(await evaluate("getComputedStyle(document.getElementById('latin')).direction"),'ltr');
 assert.equal(await evaluate("getComputedStyle(document.getElementById('chrome')).direction"),'ltr');
 assert.notEqual(await evaluate("getComputedStyle(document.getElementById('code')).direction"),'rtl');
+if(target==='grokbot'){
+    const clearsComposer=()=>evaluate("document.querySelector('.artl-widget-trigger').getBoundingClientRect().bottom + 8 <= document.querySelector('.sand-chat-input-dock').getBoundingClientRect().top");
+    assert.equal(await clearsComposer(),true,'Grok Bot shortcut clears the composer and its Send button');
+    await evaluate("document.querySelector('.sand-chat-input-dock').style.height='220px'");
+    for(let n=0;n<40&&!await clearsComposer();n++)await pause(25);
+    assert.equal(await clearsComposer(),true,'Grok Bot shortcut follows a growing composer');
+    await evaluate("document.querySelector('.sand-chat-input-dock').style.height='128px'");
+}
 const alignment=()=>evaluate("getComputedStyle(document.getElementById('reading')).textAlign");
 assert.equal(await evaluate("document.querySelectorAll('.artl-message-direction-control button').length"),2);
 if(target==='zcode'){
@@ -118,6 +129,14 @@ for(let n=0;n<20&&await alignment()!=='right';n++)await pause(25);
 assert.equal(await alignment(),'right');
 assert.equal(await evaluate("getComputedStyle(document.getElementById('latin')).direction"),'rtl');
 assert.match(await evaluate("getComputedStyle(document.getElementById('reading')).fontFamily"),/RastaUser_/);
+const checkGrokIcons=async()=>{
+    if(target!=='grokbot')return;
+    for(const id of ['host-icon','reply-icon']){
+        assert.equal(await evaluate("getComputedStyle(document.getElementById('"+id+"')).fontFamily"),'cursor-icons','Grok Bot icons retain their vendor font under the selected reading font');
+    }
+    assert.match(await evaluate("getComputedStyle(document.getElementById('chrome')).fontFamily"),/RastaUser_/,'ordinary host labels still use the selected font');
+};
+await checkGrokIcons();
 const fontWidth=()=>evaluate("(()=>{const range=document.createRange();range.selectNodeContents(document.getElementById('reading'));return range.getBoundingClientRect().width})()");
 const selectedWidth=await fontWidth();
 const platformWidth=await evaluate("(()=>{const el=document.getElementById('reading');el.style.setProperty('font-family','ui-sans-serif, system-ui, sans-serif','important');const range=document.createRange();range.selectNodeContents(el);const width=range.getBoundingClientRect().width;el.style.removeProperty('font-family');return width})()");
@@ -138,6 +157,7 @@ await setForce(true);
 for(let n=0;n<100;n++){if(await evaluate("getComputedStyle(document.getElementById('latin')).direction === 'rtl' && getComputedStyle(document.getElementById('reading')).fontSize === '16px'"))break;await pause(50)}
 assert.equal(await evaluate("getComputedStyle(document.getElementById('latin')).direction"),'rtl');assert.equal(await evaluate("getComputedStyle(document.getElementById('reading')).fontSize"),'16px');
 assert.equal(await alignment(),'right','Force RTL takes precedence over the saved left alignment');
+await checkGrokIcons();
 assert.equal(await evaluate("getComputedStyle(document.getElementById('other')).direction"),'rtl');
 assert.equal(await evaluate("document.querySelectorAll('.artl-message-direction-control button').length"),0);
 assert.equal(await evaluate("getComputedStyle(document.getElementById('chrome')).direction"),'ltr');
@@ -149,6 +169,7 @@ await (${checkReadingDependency})({
         await setForce(true);
     },
 });
+await checkGrokIcons();
 await setForce(false);
 for(let n=0;n<100&&await alignment()!=='left';n++)await pause(25);
 assert.equal(await alignment(),'left','Turning Force RTL off restores the saved left alignment');

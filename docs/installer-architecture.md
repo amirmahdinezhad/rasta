@@ -4,7 +4,7 @@ Rasta.app Library handles connection installation, updates, recovery and removal
 
 ## Installation and recovery
 
-Library verifies the package selected for the host before preparing a signed staging copy. The installed host stays open until the user selects Launch. The eight connections share the installer workflow and keep separate app state, backups, compatibility checks and vendor integrity settings.
+Library verifies the package selected for the host before preparing a signed staging copy. The installed host stays open until the user selects Launch. The seven connections share the installer workflow and keep separate app state, backups, compatibility checks and vendor integrity settings.
 
 `bin/lib/host-compatibility.js` owns local capability checks. `bin/lib/installer-policy.js` selects an eligible release. `bin/lib/gui-updates.js` owns the authenticated staging and commit transaction. A verified package still checks the installed host and signs its staged replacement before Launch.
 
@@ -30,6 +30,12 @@ The worker stages the verified host and checks compatibility while the original
 app and support directory remain active. After Launch and normal exit it moves
 mutable state to the canonical support paths and installs the staged bundle.
 A failed commit restores the prior paths and metadata.
+
+The worker stages the replacement on the same volume in a directory without
+an `.app` suffix so macOS does not list it as a second installation. A later
+attempt for the same host can remove staging left by a stopped worker. Staging
+that holds the previous installation is kept for recovery until the swap is
+verified.
 
 After the new renderer confirms startup and older workers finish, the canonical
 helper retires the temporary path bridge and superseded runtimes. It checks the

@@ -10,7 +10,10 @@ try {
     // Older T3 engines use a tested-version policy; ask that policy rather than
     // assuming that a newer manager's adapter describes the older engine.
     let compatibility;
-    if (fs.existsSync(path.join(runtime, 'bin/lib/host-compatibility.js'))) {
+    if (catalog.launcherTarget === 'claude' && bundle.target === 'claude' && catalog.claudeInspector) {
+        const { readerCompatibility } = await load('t3-launcher-install.js');
+        compatibility = readerCompatibility(bundle, catalog);
+    } else if (fs.existsSync(path.join(runtime, 'bin/lib/host-compatibility.js'))) {
         const { hostCompatibility } = await load('host-compatibility.js');
         compatibility = hostCompatibility(bundle, { testedVersions: catalog.supportedAppVersions, blockedVersions: catalog.blockedAppVersions });
     } else if ((catalog.target || 'codex') === 'codex') {

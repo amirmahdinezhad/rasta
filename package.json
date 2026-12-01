@@ -1,6 +1,6 @@
 {
   "name": "rasta",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Right-to-left reading for AI agent apps on macOS, with automatic text direction, per-reply controls, and custom typography.",
   "type": "module",
   "scripts": {
@@ -24,13 +24,13 @@
     "build:dmg": "node tools/build-manager-dmg.mjs",
     "test:manager-production": "node test/manager-production-smoke.mjs",
     "test:connection-panel": "node test/connection-panel-smoke.mjs",
+    "test:grok-shortcut": "node test/grok-shortcut-smoke.mjs",
     "test:manager-ui": "node test/manager-react-smoke.mjs",
     "preview:manager": "node tools/preview-manager.mjs",
     "inspect:desktop": "node tools/inspect-desktop-hosts.mjs",
     "test:desktop": "node --test test/desktop-connections.test.js test/desktop-bridge.test.js && node test/desktop-electron-smoke.mjs",
     "inspect:google": "node tools/inspect-google-hosts.mjs",
     "test:antigravity": "node --test test/google-apps.test.js test/antigravity-bridge.test.js && node test/antigravity-electron-smoke.mjs",
-    "test:gemini": "node --test test/macho-loader.test.js && node tools/probe-gemini-text.mjs && node test/gemini-swiftui-smoke.mjs && node test/gemini-native-smoke.mjs",
     "test:manager-legacy-ui": "node test/manager-ui-smoke.mjs",
     "build:panel-ui": "npm --prefix ui/manager run build -- --mode panel",
     "build:manager-ui": "npm --prefix ui/manager run build",

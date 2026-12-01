@@ -20,7 +20,7 @@ for (const engine of ['chromium', 'webkit']) {
             await page.waitForFunction(() => getComputedStyle(document.querySelector('header')).paddingTop === '40px');
             await page.getByRole('button', { name: 'Open Grok Bot settings', exact: true }).waitFor();
             await page.locator('main').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
-            assert.deepEqual(await page.locator('[id^=card-]').evaluateAll(cards => cards.map(card => card.id)), ['card-codex', 'card-claude', 'card-t3', 'card-antigravity', 'card-grokbot', 'card-gemini', 'card-opencode', 'card-zcode']);
+            assert.deepEqual(await page.locator('[id^=card-]').evaluateAll(cards => cards.map(card => card.id)), ['card-codex', 'card-claude', 'card-t3', 'card-antigravity', 'card-grokbot', 'card-opencode', 'card-zcode']);
             for (const width of [940, 720, 1040]) {
                 await page.setViewportSize({ width, height: 780 });
                 const bounds = await page.evaluate(() => ({
@@ -29,7 +29,7 @@ for (const engine of ['chromium', 'webkit']) {
                     brand: document.querySelector('[aria-label="Rasta Library"]').getBoundingClientRect().left,
                     title: document.querySelector('h1').getBoundingClientRect().left,
                     card: document.querySelector('#card-codex').getBoundingClientRect().left,
-                    last: document.querySelector('#card-grokbot').getBoundingClientRect().bottom,
+                    last: document.querySelector('#card-zcode').getBoundingClientRect().bottom,
                 }));
                 assert.equal(bounds.height, 780, `${engine}/${colorScheme}/${width}: no vertical page scroll`);
                 assert.equal(bounds.width, width, 'no horizontal overflow');

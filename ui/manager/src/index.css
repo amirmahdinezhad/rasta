@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Restrict class discovery to the interface so disposable build paths produce the same CSS. */
+@import "tailwindcss" source(none);
+@source ".";
+@source "../index.html";
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
 @custom-variant keyboard (&:is([data-keyboard=true] *));
@@ -121,6 +124,13 @@ body > :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):has
     0 32px 64px -24px rgb(0 0 0 / 0.7);
 }
 @theme inline {
+  --animate-progress-indeterminate: progress-indeterminate 1.4s linear infinite;
+  /* Radix has no indeterminate motion; this transform-only track keeps unknown
+     work visible without inventing a percentage. Tailwind owns its states. */
+  @keyframes progress-indeterminate {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
+  }
   --animate-shimmer: shimmer 1.8s ease-in-out infinite;
   /* A clipped highlight moves across each skeleton without fading its shape. */
   @keyframes shimmer {

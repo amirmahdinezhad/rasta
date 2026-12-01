@@ -10,6 +10,7 @@ import { guiPaths, readJSON, saveJSON, snapshotRuntime, launchGUIJob, activeWork
 import { resolveGUIApp, checkGUIUpdates, runGUIJob, prepareGUIStage, releaseConfiguration } from './lib/gui-updates.js';
 import { inspectNative, verifyInstalledNative } from './lib/codex-native.js';
 import { hostReceipt } from './lib/host-receipt.js';
+import { t3LauncherReceipt } from './lib/t3-launcher-install.js';
 import { fontPreferences, importFont, removeFont, selectFont, MAX_FONT_BYTES } from './lib/font-preferences.js';
 import { readingPreferences, saveReadingPreferences } from './lib/reading-preferences.js';
 import { connectionFailure } from './lib/connection-errors.js';
@@ -97,10 +98,12 @@ async function main() {
         let patch;
         try { patch = inspectNative(bundle).state; } catch { patch = 'incompatible'; }
         let installedAgentVersion = null;
-        try { installedAgentVersion = hostReceipt(bundle).agentVersion || null; } catch {}
+        let launcher;
+        try { launcher = t3LauncherReceipt(bundle); installedAgentVersion = (launcher || hostReceipt(bundle)).agentVersion || null; } catch {}
         let healthy = patch === 'patched-in-app';
         // Distribution callers may request the expensive signature check. Widget polling stays cheap.
         if (healthy && fromDistribution) { try { verifyInstalledNative(bundle); } catch { healthy = false; } }
+        if (launcher) { healthy = true; patch = 'patched-in-app'; }
         const releaseConfig = releaseConfiguration();
         const cachedUpdate = readJSON(paths.cache);
         const update = !releaseConfig.libraryUpdatesOnly || (releaseBuildId && cachedUpdate?.releaseBuildId === releaseBuildId)
@@ -112,9 +115,9 @@ async function main() {
     }
     if (!config || config.app !== app) throw new Error('Rasta setup has not completed for this app.');
     if (action === 'ready') {
-        const host = hostReceipt(bundle);
+        const host = t3LauncherReceipt(bundle) || hostReceipt(bundle);
         if (host.app !== app || host.runtime !== config.runtime) throw new Error('Rasta runtime does not match the installed host.');
-        saveJSON(paths.ready, { app, agentVersion: host.agentVersion, at: Date.now() }); return { ready: true };
+        saveJSON(paths.ready, { app, agentVersion: host.agentVersion, ...(targetId() === 'claude' && { runtime: host.runtime }), at: Date.now() }); return { ready: true };
     }
     if (action === 'check') return await checkGUIUpdates({ ...config, flow: 'download-launch' });
     if (action === 'install') {

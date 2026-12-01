@@ -10,18 +10,6 @@ const signature = Buffer.alloc(64).toString('base64');
 const item = (build, version, arch = 'arm64') => `<item><sparkle:version>${build}</sparkle:version><sparkle:shortVersionString>${version}</sparkle:shortVersionString><sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion><sparkle:hardwareRequirements>${arch}</sparkle:hardwareRequirements><sparkle:deltas><enclosure url="https://persistent.oaistatic.com/delta.zip" length="1" sparkle:edSignature="${signature}"/></sparkle:deltas><enclosure url="https://persistent.oaistatic.com/full-${build}.zip" length="12" sparkle:edSignature="${signature}"/></item>`;
 const xml = text => `<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>${text}</channel></rss>`;
 describe('verified GUI update feeds', () => {
-    it('authenticates an independent native Gemini release and rejects other connection targets', () => {
-        const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-gemini-feed-'));
-        try {
-            const artifact = path.join(dir, 'gemini.zip'); fs.writeFileSync(artifact, 'fixture');
-            const { envelope } = signedManifest({ artifact, repository: 'example/private', platform: 'darwin-arm64', version: '1.1.49', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), target: 'gemini', supportedAppVersions: [] });
-            const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
-            assert.equal(verifyReleaseEnvelope(envelope, raw, 'darwin-arm64', 'gemini').target, 'gemini');
-            for (const target of ['codex', 't3', 'antigravity', 'claude', 'opencode', 'zcode', 'grokbot'])
-                assert.throws(() => verifyReleaseEnvelope(envelope, raw, 'darwin-arm64', target), /another application/);
-        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    });
     it('requires signed T3 target metadata and rejects cross-app releases', () => {
         const { privateKey, publicKey } = generateKeyPairSync('ed25519');
         const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
@@ -30,6 +18,9 @@ describe('verified GUI update feeds', () => {
         const envelope = { payload: body.toString('base64'), signature: sign(null, body, privateKey).toString('base64') };
         assert.equal(verifyReleaseEnvelope(envelope, raw, 'darwin-arm64', 't3').target, 't3');
         assert.throws(() => verifyReleaseEnvelope(envelope, raw, 'darwin-arm64'), /another application/);
+        const retired = Buffer.from(JSON.stringify({ ...manifest, target: 'gemini' }));
+        const oldEnvelope = { payload: retired.toString('base64'), signature: sign(null, retired, privateKey).toString('base64') };
+        assert.throws(() => verifyReleaseEnvelope(oldEnvelope, raw, 'darwin-arm64', 'gemini'), /manifest/i);
     });
     it('authenticates an independent Antigravity manifest and rejects every other target', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-antigravity-feed-'));
@@ -38,7 +29,7 @@ describe('verified GUI update feeds', () => {
             const { privateKey } = generateKeyPairSync('ed25519');
             const { envelope, publicKey } = signedManifest({ artifact, repository: 'example/rasta', platform: 'darwin-arm64', version: '1.0.5', supportedAppVersions: ['2.29.1'], target: 'antigravity', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
             assert.equal(verifyReleaseEnvelope(envelope, publicKey, 'darwin-arm64', 'antigravity').target, 'antigravity');
-            for (const target of ['codex', 't3', 'gemini']) assert.throws(() => verifyReleaseEnvelope(envelope, publicKey, 'darwin-arm64', target), /another application/);
+            for (const target of ['codex', 't3', 'claude']) assert.throws(() => verifyReleaseEnvelope(envelope, publicKey, 'darwin-arm64', target), /another application/);
         } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
     it('selects the full stable artifact by build and platform, never a delta or incompatible OS', () => {

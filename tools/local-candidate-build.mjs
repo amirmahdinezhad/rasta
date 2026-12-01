@@ -1,9 +1,11 @@
+import { buildPurpose } from './build-purpose.mjs';
+import { cleanupLocalWork, replaceLocalCandidate } from './build-workspace.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
     platformTargets, buildPlatforms, verifyArchitecture, PUBLIC_REPOSITORY, run, save,
-    buildLibraryZip, digest, verifyZip, verifyBundledLibraryPackages,
+    buildLibraryZip, digest, verifyZip, verifyBundledLibraryPackages, verifyManager, verifyConnection,
 } from './development-release.js';
 import { signedManifest } from './release-manifest.mjs';
 import { targetReleaseConfiguration } from '../bin/lib/targets.js';
@@ -17,15 +19,27 @@ if (fs.existsSync('.git')) throw Error('Run this builder from a disposable copy 
 if (!source || !fs.existsSync(path.join(source, '.git'))) throw Error('Point RASTA_LOCAL_SOURCE to the checkout that supplied the disposable copy.');
 const envForChecks = { ...process.env };
 delete envForChecks.ARTL_RELEASE_PRIVATE_KEY_FILE;
-run('npm', ['run', 'release:check', '--', '--local'], { cwd: source, env: envForChecks, stdio: 'inherit' });
+fs.mkdirSync(output, { recursive: true });
+const purpose = buildPurpose({ currentVersion: JSON.parse(fs.readFileSync(path.join(source, 'package.json'))).version,
+    requestedVersion: version, requested: process.env.RASTA_LOCAL_CHECKS || 'test' });
+save(path.join(output, 'build-purpose.json'), { ...purpose, requiredChecks: ['source-match', 'compile-and-typecheck',
+    'architecture', 'package-signatures-and-digests', 'manager-self-test', 'ZIP-DMG-integrity', 'temporary-artifact-cleanup'] });
+if (purpose.full) {
+    run('npm', ['run', 'release:check', '--', '--local', path.resolve(output, 'security-checks.json')], { cwd: source, env: envForChecks, stdio: 'inherit' });
+} else {
+    fs.rmSync(path.join(output, 'security-checks.json'), { force: true }); // Never leave a stale full-gate report beside a test-only build.
+    console.log('[build] Local test: release/security suites deferred; compilation and package-integrity checks retained.');
+}
 const entries = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: source }).split('\0');
 for (const file of new Set(entries.filter(file => /^(?:bin|native|tools|ui\/manager)\//.test(file) || /^package(?:-lock)?\.json$/.test(file)))) {
     const original = path.join(source, file);
     const copy = path.resolve(file);
-    const present = fs.lstatSync(original, { throwIfNoEntry: false })?.isFile();
+    const present = fs.lstatSync(original, { throwIfNoEntry: false })?.isFile() === true;
     if (present !== !!fs.lstatSync(copy, { throwIfNoEntry: false })?.isFile() || (present && digest(original) !== digest(copy)))
         throw Error(`The disposable copy differs from the checked source: ${file}.`);
 }
+// Bind update caches to this reviewed source, as the public builder does.
+process.env.ARTL_RELEASE_BUILD_ID = run('git', ['rev-parse', 'HEAD'], { cwd: source }).trim();
 const localTestBuildId = randomUUID();
 const work = path.resolve('dist/local-candidate');
 const platform = process.env.RASTA_LOCAL_PLATFORM || `darwin-${process.arch}`;
@@ -41,6 +55,10 @@ const release = read('bin/release-config.json');
 const manager = read('bin/manager-config.json');
 const artifacts = [];
 const feeds = {};
+const started = Date.now();
+let verifiedCandidate = false;
+let delivery = null;
+try {
 for (const target of platformTargets(platform)) {
     console.log('Building', target.id);
     const app = path.join(work, target.app);
@@ -60,13 +78,14 @@ for (const target of platformTargets(platform)) {
     feeds[target.id] = signed.envelope;
 }
 save(path.join(work, 'packages.json'), artifacts);
-save('bin/manager-config.json', { ...manager, localTestBuildId, localTestFeeds: feeds });
+save('bin/manager-config.json', { ...manager, localTestBuildId, localTestFeeds: feeds,
+    ...(process.env.ARTL_STANDALONE_LAUNCHERS === '1' && { localInspectorTargets: ['claude'] }) });
 const app = path.join(work, 'Rasta.app');
 const env = { ...process.env, ARTL_BUILD_ARCH: arch, ARTL_MANAGER_OUTPUT: app, ARTL_LIBRARY_PACKAGES: JSON.stringify({ directory: work, artifacts }) };
 run(process.execPath, ['tools/build-manager.mjs'], { env, stdio: 'inherit' });
 const engine = path.join(app, 'Contents/Resources/runtime');
 verifyBundledLibraryPackages(engine, artifacts);
-for (const artifact of artifacts) {
+if (purpose.full) for (const artifact of artifacts) {
     const verified = verifyZip(path.join(work, artifact.library.filename), { ...artifact, ...artifact.library }, path.join(work, 'verified', artifact.target), engine);
     if (read(path.join(verified, 'Contents/Resources/runtime/package.json')).localTestBuildId !== localTestBuildId)
         throw Error('Library package has the wrong local test build ID for ' + artifact.target);
@@ -80,7 +99,8 @@ for (const artifact of artifacts) {
     console.log('Library verified', artifact.target, version);
 }
 run(path.join(app, 'Contents/MacOS/Rasta'), ['--self-test'], { env: { ...env, ARTL_CODEX_STATE_HOME: path.join(work, 'test-home') }, timeout: 45000, stdio: 'inherit' });
-const dmg = path.join(output, ['Rasta-Local-Test', version, platform, buildLabel].filter(Boolean).join('-') + '.dmg');
+delivery = fs.mkdtempSync(path.join(output, '.rasta-delivery-'));
+const dmg = path.join(delivery, ['Rasta-Local-Test', version, platform, buildLabel].filter(Boolean).join('-') + '.dmg');
 const volume = buildLabel ? { ARTL_MANAGER_DMG_VOLUME: 'Rasta Test ' + buildLabel } : {};
 fs.mkdirSync(output, { recursive: true });
 const staging = fs.mkdtempSync(path.join(output, '.rasta-image-'));
@@ -91,4 +111,26 @@ try {
 } finally {
     fs.rmSync(staging, { recursive: true, force: true });
 }
-console.log('SHA-256', digest(dmg));
+const zip = dmg.replace(/\.dmg$/, '.zip');
+run('/usr/bin/codesign', ['--force', '--sign', process.env.ARTL_CODESIGN_IDENTITY || '-', dmg]);
+run('/usr/bin/codesign', ['--verify', '--strict', dmg]);
+run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', app, zip]);
+const managerArtifact = { filename: path.basename(zip), sha256: digest(zip), size: fs.statSync(zip).size,
+    dmg: path.basename(dmg), dmgSha256: digest(dmg), dmgSize: fs.statSync(dmg).size };
+const verification = fs.mkdtempSync(path.join(work, '.final-verification-'));
+try {
+    const verifiedEngine = verifyManager(delivery, managerArtifact, artifacts, path.join(verification, 'manager'), platform);
+    if (purpose.full) for (const artifact of artifacts) verifyConnection(work, artifact, path.join(verification, artifact.target), platform, verifiedEngine);
+    save(path.join(delivery, 'local-build-verification.json'), { sourceCommit: process.env.ARTL_RELEASE_BUILD_ID,
+        manager: managerArtifact, artifacts, platform, purpose, result: 'passed' });
+    replaceLocalCandidate(delivery, output, [path.basename(dmg), path.basename(zip), 'local-build-verification.json']);
+    verifiedCandidate = true;
+} finally { fs.rmSync(verification, { recursive: true, force: true }); }
+console.log('SHA-256', digest(path.join(output, path.basename(dmg))));
+
+} finally {
+    if (delivery) fs.rmSync(delivery, { recursive: true, force: true });
+    cleanupLocalWork(work, [...platformTargets(platform).map(target => target.app), 'Rasta.app'],
+        verifiedCandidate ? artifacts.flatMap(item => [item.filename, item.library.filename]) : []);
+    console.log(`[phase] local packaging and verification: ${((Date.now() - started) / 1000).toFixed(2)}s; extracted apps and test state removed.`);
+}

@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CryptoKit
 import Security
 
@@ -220,13 +221,110 @@ if CommandLine.arguments.count == 5 && CommandLine.arguments[1] == "--verify" {
     } catch { fputs("Update signature verification failed.\n", stderr); exit(4) }
 }
 
+private struct LauncherConnection: Decodable {
+    let app: String
+    let runtime: String
+    let target: String
+}
+
+if CommandLine.arguments.dropFirst().first == "--claude-check-access" {
+    do {
+        guard CommandLine.arguments.count == 3 || (CommandLine.arguments.count == 4 && CommandLine.arguments[3] == "--request-access") else { exit(20) }
+        try checkClaudeAccess(app: CommandLine.arguments[2], requestAccess: CommandLine.arguments.contains("--request-access")); exit(0)
+    } catch {
+        let code = (error as NSError).code == 21 ? "claude-accessibility-required" : "claude-connection-failed"
+        if let data = try? JSONSerialization.data(withJSONObject: ["code": code, "message": error.localizedDescription]) { FileHandle.standardError.write(data) }
+        exit(20)
+    }
+}
+
+if CommandLine.arguments.dropFirst().first == "--claude-enable-debugger" {
+    guard CommandLine.arguments.count == 4, let pid = Int32(CommandLine.arguments[3]), pid > 1 else {
+        fputs("A valid Claude process identifier is required.\n", stderr)
+        exit(20)
+    }
+    do { try enableClaudeMainDebugger(app: CommandLine.arguments[2], pid: pid); exit(0) }
+    catch {
+        let reason = [21: "claude-accessibility-required", 22: "claude-developer-mode-required", 23: "claude-menu-unavailable"][(error as NSError).code] ?? "claude-connection-failed"
+        if let data = try? JSONSerialization.data(withJSONObject: ["code": reason, "message": error.localizedDescription]) {
+            FileHandle.standardError.write(data)
+        }
+        exit(20)
+    }
+}
+
+private let launcherSupports = ["dev.rasta.t3.launcher": "Rasta T3", "dev.rasta.codex.launcher": "Rasta",
+                                "dev.rasta.opencode.launcher": "Rasta OpenCode", "dev.rasta.zcode.launcher": "Rasta ZCode",
+                                "dev.rasta.grokbot.launcher": "Rasta Grok Bot",
+                                "dev.rasta.antigravity.launcher": "Rasta Antigravity", "dev.rasta.claude.launcher": "Rasta Claude"]
+
+private func launchHost(support: String, observe: Bool = CommandLine.arguments.contains("--observe")) throws {
+    let connection = try JSONDecoder().decode(LauncherConnection.self, from: launcherConnectionData())
+    let runtime = URL(fileURLWithPath: connection.runtime, isDirectory: true)
+    let runtimeParent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/\(support)/ui-runtimes", isDirectory: true)
+    guard Bundle.main.bundleIdentifier == "dev.rasta.\(connection.target).launcher",
+          runtime.resolvingSymlinksInPath().deletingLastPathComponent().path == runtimeParent.resolvingSymlinksInPath().path
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let process = Process()
+    process.executableURL = runtime.appendingPathComponent("node")
+    let entry = connection.target == "claude" ? "claude-launcher.js" : "t3-launcher.js"
+    process.arguments = [runtime.appendingPathComponent("bin/" + entry).path, connection.app]
+    if connection.target == "claude" && observe { process.arguments?.append("--observe") }
+    var environment = ProcessInfo.processInfo.environment.filter { key, _ in
+        !key.hasPrefix("DYLD_") && !key.hasPrefix("ARTL_") && !["ELECTRON_RUN_AS_NODE", "NODE_OPTIONS"].contains(key)
+    }
+    environment["ARTL_TARGET"] = connection.target
+    if connection.target == "claude" { environment["ARTL_CLAUDE_AUTOMATION_HELPER"] = Bundle.main.executableURL?.path }
+    process.environment = environment
+    let output = Pipe()
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = output
+    try process.run()
+    let diagnostic = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    if process.terminationStatus != 0 {
+        let message = String(decoding: diagnostic.prefix(1024), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        throw NSError(domain: "RastaLauncher", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: message.isEmpty ? "The app could not start with Rasta. Open Library to repair the connection." : message])
+    }
+}
+
+if let support = launcherSupports[Bundle.main.bundleIdentifier ?? ""] {
+    do {
+        if Bundle.main.bundleIdentifier == "dev.rasta.claude.launcher" {
+            var awaitApproval = false
+            let needsAccess = !AXIsProcessTrusted()
+            do { try launchHost(support: support) }
+            catch {
+                awaitApproval = needsAccess && !CommandLine.arguments.contains("--observe")
+                fputs(error.localizedDescription + "\n", stderr)
+                if !CommandLine.arguments.contains("--observe") {
+                    NSWorkspace.shared.open(URL(string: "rasta://connection/claude")!)
+                }
+            }
+            let connection = try JSONDecoder().decode(LauncherConnection.self, from: launcherConnectionData())
+            observeClaudeStarts(app: connection.app, runtime: connection.runtime, openAfterPermission: awaitApproval) { observe in try launchHost(support: support, observe: observe) }
+        } else { try launchHost(support: support) }
+        exit(0)
+    }
+    catch {
+        if CommandLine.arguments.contains("--observe") { fputs(error.localizedDescription + "\n", stderr); exit(1) }
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Rasta"
+        alert.informativeText = error.localizedDescription
+        alert.runModal()
+        exit(1)
+    }
+}
+
 // A connection package opened directly takes the user to the central Library.
 guard CommandLine.arguments.count == 1, let resources = Bundle.main.resourceURL else { exit(2) }
 let configURL = resources.appendingPathComponent("runtime/bin/release-config.json")
 guard let data = try? Data(contentsOf: configURL),
       let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
       let target = config["target"] as? String,
-      ["codex", "t3", "antigravity", "claude", "gemini", "opencode", "zcode", "grokbot"].contains(target) else { exit(2) }
+      ["codex", "t3", "antigravity", "claude", "opencode", "zcode", "grokbot"].contains(target) else { exit(2) }
 let openLibrary = Process()
 openLibrary.executableURL = URL(fileURLWithPath: "/usr/bin/open")
 openLibrary.arguments = ["-b", "dev.rasta.manager", "rasta://connection/" + target]

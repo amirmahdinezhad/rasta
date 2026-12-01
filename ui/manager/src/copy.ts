@@ -3,6 +3,7 @@ import type { Connection, Phase } from "./model";
 // Recovery actions come from service reason codes, never from matching error prose.
 export function installationIssue(app: Connection, phase: Phase) {
   const name = app.name;
+  if (phase.action?.startsWith("claude-")) return { title: "Couldn’t open this setup step", description: "Try again, or follow the instructions in the Claude installation tab.", label: "Try again", action: phase.action };
   const remove = phase.action === "restore" || phase.action === "remove";
   const fallback = {
     title: remove
@@ -21,7 +22,12 @@ export function installationIssue(app: Connection, phase: Phase) {
       label: "Retry Launch",
       action: "launch",
     };
+  const claudeSetup = { title: "Finish setting up Claude", description: "Open the installation tab for guided setup. Your reading settings are saved.", label: "Continue setup", action: "claude-retry" };
   const issues: Record<string, typeof fallback> = {
+    "claude-accessibility-required": { ...claudeSetup, title: "Allow Rasta in System Settings" },
+    "claude-developer-mode-required": { ...claudeSetup, title: "Enable Developer Mode in Claude" },
+    "claude-menu-unavailable": claudeSetup,
+    "claude-connection-failed": claudeSetup,
     "insufficient-disk-space": {
       ...fallback,
       title: "Not enough free disk space",

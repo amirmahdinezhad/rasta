@@ -22,10 +22,6 @@ export function runtimeSupportPath(runtime, home) {
 /** Read the installed host through its package entry rather than a historical brand name. */
 export function installedSupportPath({ home, app, target }) {
     try {
-        if (target === 'gemini') {
-            const host = JSON.parse(fs.readFileSync(path.join(app, 'Contents/Resources/rasta/host.json'), 'utf8'));
-            return host.schema === 1 && host.app === app && host.target === target && typeof host.runtime === 'string' ? runtimeSupportPath(host.runtime, home) : null;
-        }
         const archive = path.join(app, 'Contents/Resources/app.asar');
         asar.uncache(archive);
         const pkg = JSON.parse(asar.extractFile(archive, 'package.json'));

@@ -20,7 +20,7 @@ try {
         await context.addInitScript(() => {
             window.calls = [];
             window.apps = [{ id: 'codex', name: 'Codex', app: '/Applications/Codex.app', hostVersion: '26.1103.41825', installed: true, version: '1.1.25' }, { id: 't3', name: 'T3 Code', app: '/Applications/T3.app', hostVersion: '0.1.7', installed: false, cachedVersion: null }];
-            window.apps.push({ id: 'antigravity', name: 'Antigravity', app: '/Applications/Antigravity.app', hostVersion: '2.29.1', installed: false }, { id: 'gemini', name: 'Gemini', app: '/Applications/Gemini.app', hostVersion: '1.138.0.1315', installed: false, available: false });
+            window.apps.push({ id: 'antigravity', name: 'Antigravity', app: '/Applications/Antigravity.app', hostVersion: '2.29.1', installed: false });
             window.apps.push(...['claude', 'opencode', 'zcode'].map(id => ({ id, name: ({claude:'Claude',opencode:'OpenCode',zcode:'ZCode'})[id], app: '/Applications/' + id + '.app', hostVersion: '1.0.0', installed: false })));
             window.prefs = Object.fromEntries(['codex', 't3', 'antigravity', 'claude', 'opencode', 'zcode'].map(id => [id, { selected: 'vazir', fonts: [], active: null, reading: { fs: '14', lh: '1.6', isRTL: true, forceRTL: false, fixAtSign: false } }]));
             window.rastaPreview = async input => {
@@ -71,7 +71,7 @@ try {
         assert.equal(await page.locator('aside').count(), 0);
         assert.equal(await page.getByRole('switch', { name: 'Codex connection', exact: true }).getAttribute('aria-checked'), 'true');
         assert.equal(await page.getByRole('switch', { name: 'T3 Code connection', exact: true }).getAttribute('aria-checked'), 'false');
-        assert.equal(await page.locator('.provider-card').count(), 8);
+        assert.equal(await page.locator('.provider-card').count(), 7);
         assert.equal(await page.locator('.provider-open').locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true);
         await page.getByRole('combobox', { name: 'Text size' }).focus();
         await page.getByRole('combobox', { name: 'Text size' }).selectOption('18');
@@ -116,11 +116,6 @@ try {
         await page.waitForFunction(() => !window.apps.find(app => app.id === 't3').installed && document.querySelector('#card-t3 [role=switch]').getAttribute('aria-checked') === 'false');
         assert.equal(await page.getByRole('switch', { name: 'Codex connection', exact: true }).getAttribute('aria-checked'), 'true');
         assert.equal(await page.getByRole('button', { name: 'Remove T3 Code connection', exact: true }).isVisible(), false);
-        await page.locator('#tab-gemini').click();
-        await page.getByRole('heading', { name: 'Gemini connection is not available yet' }).waitFor();
-        assert.equal(await page.locator('#detail button').count(), 0);
-        assert.equal(await page.getByRole('switch', { name: 'Gemini connection', exact: true }).count(), 0);
-        assert.equal(await page.evaluate(() => window.calls.some(call => call.target === 'gemini')), false, 'unavailable native targets never request a feed or worker');
         await page.locator('#tab-antigravity').click();
         await page.getByRole('switch', { name: 'Antigravity connection', exact: true }).click();
         await page.getByRole('button', { name: 'Launch', exact: true }).waitFor();

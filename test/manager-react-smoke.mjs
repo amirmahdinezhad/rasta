@@ -88,7 +88,7 @@ try {
         0,
         "keyboard navigation interrupts marker motion",
     );
-    assert.equal(await page.locator('[id^="card-"]').count(), 8);
+    assert.equal(await page.locator('[id^="card-"]').count(), 7);
     await page.waitForTimeout(200);
     await page.screenshot({
         path: path.join(output, "library.png"),
@@ -502,7 +502,7 @@ try {
     await page
         .getByRole("button", { name: "Browse apps", exact: true })
         .click();
-    assert.equal(await page.locator('[id^="card-"]').count(), 8);
+    assert.equal(await page.locator('[id^="card-"]').count(), 7);
     await page.evaluate(() => {
         window.rastaPreviewControl.setScenario("host-recovery");
         window.dispatchEvent(new Event("focus"));

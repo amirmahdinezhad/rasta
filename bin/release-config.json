@@ -15,6 +15,5 @@
   "claudeFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-claude-release.json",
   "opencodeFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-opencode-release.json",
   "zcodeFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-zcode-release.json",
-  "grokbotFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-grokbot-release.json",
-  "geminiFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-gemini-release.json"
+  "grokbotFeedUrl": "https://github.com/amirmahdinezhad/rasta/releases/latest/download/rasta-grokbot-release.json"
 }

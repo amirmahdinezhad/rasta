@@ -8,14 +8,12 @@ import { patchHtml, PAYLOAD_FILENAME } from './html.js';
 import { desktopAdapter, desktopTargets } from './desktop-adapters.js';
 import { verifyArchiveBaseline } from './vendor-baseline.js';
 import { matchesPackageName, targetDefinition } from './targets.js';
-import { geminiCompatibility } from './gemini-native.js';
 
 /** Check local integration requirements without executing or changing the host. Staging still verifies signatures and every installed byte. */
 export function hostCompatibility(bundle, { testedVersions = [], blockedVersions = [] } = {}) {
     const target = targetDefinition(bundle.target || 'codex');
     const t3 = target.id === 't3', antigravity = target.id === 'antigravity', name = target.name;
     if (target.available === false) return { compatible: false, tested: false, status: 'unavailable', message: target.reason };
-    if (target.id === 'gemini') return geminiCompatibility(bundle, { testedVersions, blockedVersions });
     const isolated = desktopTargets.includes(target.id);
     const htmlPaths = antigravity || isolated ? [] : t3 ? ['apps/server/dist/client/index.html'] : CODEX_HTML;
     const scriptSrc = t3 ? '/rasta-payload.js' : `./${PAYLOAD_FILENAME}`;

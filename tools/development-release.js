@@ -15,7 +15,6 @@ export const catalogTargets = [
     { id: 'opencode', prefix: 'Rasta-OpenCode' },
     { id: 'zcode', prefix: 'Rasta-ZCode' },
     { id: 'grokbot', prefix: 'Rasta-Grok-Bot' },
-    { id: 'gemini', prefix: 'Rasta-Gemini' },
 ].map(entry => ({ ...entry, app: targetDefinition(entry.id).setup, stableFeed: targetDefinition(entry.id).feed }));
 export const targets = catalogTargets;
 
@@ -103,7 +102,7 @@ export const buildPlatforms = Object.freeze({
 
 export const releasePlatforms = Object.freeze({ 'darwin-arm64': buildPlatforms['darwin-arm64'] });
 
-export const platformTargets = platform => catalogTargets.filter(target => target.id !== 'gemini' || platform === 'darwin-arm64');
+export const platformTargets = () => catalogTargets;
 
 export function verifyArchitecture(file, platform) {
     const arch = run('/usr/bin/lipo', ['-archs', file]).trim();
@@ -150,7 +149,6 @@ export function verifyConnection(directory, artifact, folder, platform, engine) 
     verifyArchitecture(path.join(app, 'Contents/MacOS/Rasta Setup'), platform);
     verifyArchitecture(path.join(runtime, 'node'), platform);
     verifyArchitecture(path.join(runtime, 'rasta-ui'), platform);
-    if (artifact.target === 'gemini') verifyArchitecture(path.join(runtime, 'bin/assets/rasta-gemini.dylib'), platform);
     const compact = { ...artifact, ...artifact.library };
     verifyZip(checkedAsset(directory, compact), compact, path.join(folder, 'library'), engine || runtime);
 }

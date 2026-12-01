@@ -1,5 +1,5 @@
 /** Stable recovery reasons let every interface name the action that can resolve a failure. */
-const codes = new Set(['app-update-required', 'rasta-update-required', 'release-check-failed', 'download-failed', 'verification-failed',
+const codes = new Set(['claude-accessibility-required', 'claude-developer-mode-required', 'claude-menu-unavailable', 'claude-connection-failed', 'app-update-required', 'rasta-update-required', 'release-check-failed', 'download-failed', 'verification-failed',
     'release-verification-failed', 'app-verification-failed', 'manager-update-required', 'app-not-found', 'app-quit-failed',
     'startup-unconfirmed', 'runtime-unavailable', 'compatibility-check-failed', 'recovery-unavailable', 'keychain-authorization-failed', 'insufficient-disk-space', 'installation-failed', 'removal-failed']);
 

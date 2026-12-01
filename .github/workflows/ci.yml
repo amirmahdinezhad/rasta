@@ -43,5 +43,3 @@ jobs:
       - run: ARTL_TEST_TARGET=t3 node test/gui-electron-smoke.mjs
       - run: npm run test:desktop
       - run: npm run test:antigravity
-      - if: runner.arch == 'ARM64'
-        run: npm run test:gemini

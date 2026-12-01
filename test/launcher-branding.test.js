@@ -1,0 +1,147 @@
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import childProcess, { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { createHash } from 'node:crypto';
+import { nativeFixture } from './helpers/native-fixture.js';
+import { resolveT3App } from '../bin/lib/t3.js';
+import { targets } from '../bin/lib/targets.js';
+import { launcherName, launcherIcon, t3LauncherReceipt, removeT3Launcher, stageT3Launcher, commitT3Launcher } from '../bin/lib/t3-launcher-install.js';
+
+const mac = process.platform === 'darwin';
+function plist(file, data) {
+    fs.writeFileSync(file, JSON.stringify(data));
+    execFileSync('/usr/bin/plutil', ['-convert', 'xml1', file]);
+}
+function host(root, target, metadata = {}) {
+    const app = path.join(root, targets[target].name + '.app');
+    const resources = path.join(app, 'Contents/Resources');
+    fs.mkdirSync(resources, { recursive: true });
+    plist(path.join(app, 'Contents/Info.plist'), { CFBundleName: targets[target].name, CFBundleIconFile: 'Original', ...metadata });
+    fs.writeFileSync(path.join(resources, 'Original.icns'), 'original icon bytes');
+    return { app, target };
+}
+
+test('connection names preserve original names and icons across the full catalog', { skip: !mac }, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-branding-'));
+    try {
+        for (const target of Object.keys(targets)) {
+            const name = target === 't3' ? 'T3 Code (Beta)' : targets[target].name;
+            const bundle = host(root, target, { CFBundleDisplayName: name });
+            assert.equal(launcherName(bundle), name + ' (with Rasta)');
+            assert.equal(fs.readFileSync(launcherIcon(bundle), 'utf8'), 'original icon bytes');
+            assert.equal(launcherIcon(bundle), fs.realpathSync(path.join(bundle.app, 'Contents/Resources/Original.icns')));
+        }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('unsafe names and redirected original icons are rejected', { skip: !mac }, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-branding-'));
+    try {
+        const bundle = host(root, 'codex', { CFBundleDisplayName: '../Other' });
+        assert.throws(() => launcherName(bundle), /Invalid host application name/);
+        const icon = path.join(bundle.app, 'Contents/Resources/Original.icns');
+        fs.rmSync(icon);
+        const outside = path.join(root, 'outside.icns');
+        fs.writeFileSync(outside, 'unrelated bytes');
+        fs.symlinkSync(outside, icon);
+        assert.throws(() => launcherIcon(bundle), /Invalid host application icon/);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('previous and parenthesized launcher names retain verified discovery and removal', { skip: !mac }, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-branding-'));
+    try {
+        const bundle = host(root, 't3', { CFBundleDisplayName: 'T3 Code (Beta)' });
+        for (const name of ['T3 Code with Rasta', 'T3 Code (Beta) (with Rasta)']) {
+            const launcher = path.join(root, name + '.app');
+            fs.mkdirSync(path.join(launcher, 'Contents/MacOS'), { recursive: true });
+            fs.mkdirSync(path.join(launcher, 'Contents/Resources'));
+            fs.copyFileSync('/usr/bin/true', path.join(launcher, 'Contents/MacOS/Launcher'));
+            plist(path.join(launcher, 'Contents/Info.plist'), {
+                CFBundleIdentifier: 'dev.rasta.t3.launcher', CFBundleExecutable: 'Launcher', CFBundlePackageType: 'APPL',
+            });
+            fs.writeFileSync(path.join(launcher, 'Contents/Resources/connection.json'), JSON.stringify({
+                target: 't3', app: bundle.app, agentVersion: '1.0.0',
+                runtime: path.join(os.homedir(), 'Library/Application Support/Rasta T3/ui-runtimes/branding-test'),
+            }));
+            execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', launcher], { stdio: 'pipe' });
+            assert.equal(t3LauncherReceipt(bundle).launcher, launcher);
+            assert.equal(removeT3Launcher(bundle), true);
+            assert.equal(fs.existsSync(launcher), false);
+            assert.equal(fs.existsSync(bundle.app), true);
+        }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test('updating a previous launcher preserves original branding and rolls back a failed placement', { skip: !mac }, async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-branding-update-')));
+    const previousHome = process.env.ARTL_CODEX_STATE_HOME;
+    const originalExec = childProcess.execFileSync;
+    const originalRename = fs.renameSync;
+    const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    try {
+        process.env.ARTL_CODEX_STATE_HOME = root;
+        // Model publisher verification only; real signing and verification of
+        // disposable launchers still run. No production verifier is changed.
+        mock.method(childProcess, 'execFileSync', (file, args, options) => {
+            if (file === '/usr/bin/codesign' && args.some(arg => typeof arg === 'string' && arg.includes('anchor apple generic'))) return '';
+            return originalExec(file, args, options);
+        });
+        syncBuiltinESMExports();
+        const fixture = await nativeFixture(path.join(root, 'host'), '0.1.11', true, 't3');
+        const info = path.join(fixture.app, 'Contents/Info.plist');
+        const metadata = JSON.parse(originalExec('/usr/bin/plutil', ['-convert', 'json', '-o', '-', info], { encoding: 'utf8' }));
+        plist(info, { ...metadata, CFBundleDisplayName: 'T3 Code (Beta)', CFBundleIconFile: 'Original.icns' });
+        const icon = path.join(fixture.app, 'Contents/Resources/Original.icns');
+        fs.writeFileSync(icon, 'publisher icon bytes');
+        const bundle = resolveT3App(fixture.app);
+        const runtime = path.join(root, 'Library/Application Support/Rasta T3/ui-runtimes/branding');
+        fs.mkdirSync(runtime, { recursive: true });
+        fs.copyFileSync('/usr/bin/true', path.join(runtime, 'rasta-ui'));
+        const config = { runtime, agentVersion: '1.0.0' };
+        const hostBefore = [info, bundle.archive, bundle.executable, icon].map(digest);
+        const first = stageT3Launcher(bundle, config);
+        const legacy = path.join(path.dirname(bundle.app), 'T3 Code with Rasta.app');
+        fs.renameSync(first.stagedApp, legacy);
+        const legacyDigest = digest(path.join(legacy, 'Contents/Info.plist'));
+        fs.rmSync(first.staging, { recursive: true });
+
+        const failed = stageT3Launcher(bundle, config);
+        mock.method(fs, 'renameSync', (from, to) => {
+            if (from === failed.stagedApp && to === failed.launcher) throw Error('Simulated placement failure');
+            return originalRename(from, to);
+        });
+        syncBuiltinESMExports();
+        assert.throws(() => commitT3Launcher(failed), /Simulated placement failure/);
+        assert.equal(digest(path.join(legacy, 'Contents/Info.plist')), legacyDigest);
+        assert.equal(fs.existsSync(failed.launcher), false);
+        fs.renameSync.mock.restore();
+        syncBuiltinESMExports();
+        fs.rmSync(failed.staging, { recursive: true });
+
+        const stage = stageT3Launcher(bundle, config);
+        commitT3Launcher(stage);
+        assert.equal(path.basename(stage.launcher), 'T3 Code (Beta) (with Rasta).app');
+        assert.equal(fs.existsSync(legacy), false);
+        assert.equal(digest(path.join(stage.launcher, 'Contents/Resources/Host.icns')), digest(icon));
+        const installed = JSON.parse(originalExec('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(stage.launcher, 'Contents/Info.plist')], { encoding: 'utf8' }));
+        assert.equal(installed.CFBundleDisplayName, 'T3 Code (Beta) (with Rasta)');
+        assert.equal(installed.CFBundleIconFile, 'Host.icns');
+        assert.equal(t3LauncherReceipt(bundle).launcher, stage.launcher);
+        originalExec('/usr/bin/codesign', ['--verify', '--strict', stage.launcher], { stdio: 'pipe' });
+        assert.deepEqual([info, bundle.archive, bundle.executable, icon].map(digest), hostBefore);
+        assert.equal(removeT3Launcher(bundle), true);
+        assert.deepEqual([info, bundle.archive, bundle.executable, icon].map(digest), hostBefore);
+    } finally {
+        mock.restoreAll();
+        syncBuiltinESMExports();
+        if (previousHome === undefined) delete process.env.ARTL_CODEX_STATE_HOME;
+        else process.env.ARTL_CODEX_STATE_HOME = previousHome;
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});

@@ -16,7 +16,7 @@
     // These selectors come from the inspected desktop renderers and remain host-scoped.
     const DESKTOP_SCOPE = HOST_TARGET === 'antigravity' ? '[data-testid="agent-response"], [data-testid="user-message-content"]'
         : HOST_TARGET === 'claude' ? '[data-testid="user-message"], [data-testid="assistant-message"], [data-cds="AssistantMessage"], [data-turn-key]'
-        : HOST_TARGET === 'opencode' ? '[data-component="markdown"], [data-component="user-message"], [data-component="prompt-input"]'
+        : HOST_TARGET === 'opencode' ? '[data-component="markdown"], [data-component="user-message"], [data-slot="user-message-text"], [data-component="composer-editor"], [data-component="prompt-input"]'
         : HOST_TARGET === 'grokbot' ? '.sand-message-prose, .sand-chat-input-dock [contenteditable]'
         : HOST_TARGET === 'zcode' ? '[data-turn-id], [data-turn-key]' : '';
     const readingDefaults = __READING_DEFAULTS__;
@@ -51,7 +51,7 @@
     const staticCSS = `
         __FONT_FACES__
         /* The host shortcut stays outside the isolated shadcn panel. */
-        .artl-widget-container { --artl-base:#fff; --artl-text:#242424; --artl-muted:#606060; --artl-accent:#303030; --artl-ink:#303030; --artl-line:#e2e2e2; --artl-soft:#e8e8e8; --artl-panel-trigger:#dedede; --artl-panel-trigger-hover:#e7e7e7; --artl-panel-trigger-open:#f0f0f0; position:fixed; bottom:16px; right:16px; z-index:999999; font:13px/1.5 system-ui,sans-serif; }
+        .artl-widget-container { --artl-base:#fff; --artl-text:#242424; --artl-muted:#606060; --artl-accent:#303030; --artl-ink:#303030; --artl-line:#e2e2e2; --artl-soft:#e8e8e8; --artl-panel-trigger:#dedede; --artl-panel-trigger-hover:#e7e7e7; --artl-panel-trigger-open:#f0f0f0; position:fixed; bottom:var(--artl-shortcut-bottom,16px); right:16px; z-index:999999; font:13px/1.5 system-ui,sans-serif; }
         .artl-widget-container[hidden], .artl-widget-container [hidden] { display:none!important; }
         .artl-widget-trigger { position:relative; display:flex; align-items:center; gap:8px; min-height:32px; padding:6px 10px; border:1px solid var(--artl-line); border-radius:11px; background:var(--artl-base); color:var(--artl-text); cursor:pointer; box-shadow:0 1px 3px #00000012; font:inherit; transition:transform 120ms cubic-bezier(.22,1,.36,1),background-color 120ms ease,color 120ms ease,opacity 120ms ease; }
         .artl-widget-trigger svg { width:18px; height:18px; color:inherit; }
@@ -81,11 +81,13 @@
         const stack = [family, 'Vazir'].filter((value, index, all) => value && all.indexOf(value) === index)
             .map(value => JSON.stringify(value)).join(', ') + ', system-ui, sans-serif';
         // Keep code, terminal output and font-based icons on their host stacks.
+        // Grok Bot renders cursor-icons glyphs in .cursor-icon elements.
         injectStyle('artl-app-font-style', `
             :root { --artl-app-font: ${stack} !important; --font-sans: ${stack} !important; --font-family-sans: ${stack} !important; --vscode-font-family: ${stack} !important; }
             body, body :where(*):not(:where(pre, pre *, code, code *, kbd, kbd *, samp, samp *,
                 .monaco-editor, .monaco-editor *, .xterm, .xterm *, .terminal, .terminal *,
                 [class*="font-mono"], [class*="font-mono"] *, [class*="codicon"], [class*="codicon"] *,
+                ${HOST_TARGET === 'grokbot' ? '.cursor-icon, .cursor-icon *,' : ''}
                 .material-icons, .material-icons *, .material-symbols-outlined, .material-symbols-outlined *, svg, svg *)) {
                 font-family: ${stack} !important;
             }
@@ -161,11 +163,12 @@
     /* __RASTA_CONNECTION_PANEL__ */
 
     const chatSelectors = {
-        codex: '[data-codex-composer], .thread-scroll-container',
+        // The same local shell also hosts ChatGPT's Chat and Work composers.
+        codex: '[data-codex-composer], .thread-scroll-container, [data-chatgpt-composer]',
         t3: '[data-chat-canvas], [data-chat-composer-main-surface], .messages-timeline-scroll',
         antigravity: '[data-testid="agent-input-box"], [id="antigravity.agentSidePanelInputBox"], [data-testid="agent-response"], [data-testid="user-message-content"]',
         claude: '#prompt-textarea, [contenteditable="true"].tiptap.ProseMirror, [data-testid="assistant-message"], [data-cds="AssistantMessage"], [data-testid="user-message"]',
-        opencode: '[data-component="session-composer-dock"], [data-slot="new-session-composer"], [data-component="prompt-input"]',
+        opencode: '[data-component="session-composer-dock"], [data-slot="new-session-composer"], [data-component="composer-editor"], [data-component="prompt-input"]',
         zcode: '[data-v4-composer-dock], [data-turn-id][data-turn-key]',
         grokbot: '.sand-chat-input-dock, .sand-message-prose',
     };
@@ -197,12 +200,30 @@
     }
 
     let widget = null;
+    let widgetDock = null;
+    const widgetResizeObserver = CHAT_TARGET === 'grokbot' ? new ResizeObserver(syncWidgetPlacement) : null;
+    function syncWidgetPlacement() {
+        if (!widgetResizeObserver || !widget) return;
+        // The vendor dock changes height with drafts and attachments. Keep the
+        // shortcut outside it without changing Grok Bot's layout or controls.
+        const dock = [...document.querySelectorAll('.sand-chat-input-dock')]
+            .find(element => visible(element, '[aria-hidden="true"]:not([data-aria-hidden])'));
+        if (dock !== widgetDock) {
+            if (widgetDock) widgetResizeObserver.unobserve(widgetDock);
+            widgetDock = dock;
+            if (dock) widgetResizeObserver.observe(dock);
+        }
+        const bottom = Math.max(16, dock ? window.innerHeight - dock.getBoundingClientRect().top + 12 : 16) + 'px';
+        if (widget.style.getPropertyValue('--artl-shortcut-bottom') !== bottom)
+            widget.style.setProperty('--artl-shortcut-bottom', bottom);
+    }
     const widgetObserver = new MutationObserver(mutations => {
         if (mutations.some(mutation => !widget?.contains(mutation.target))) syncWidgetVisibility();
     });
     function syncWidgetVisibility() {
         if (!widget) return;
         const hidden = !isChatSurface();
+        syncWidgetPlacement();
         if (widget.hidden === hidden) return;
         widget.hidden = hidden;
         if (hidden) closeWidget?.(true);
@@ -363,7 +384,7 @@
         widgetObserver.observe(document.body, {
             childList: true, subtree: true, attributes: true,
             attributeFilter: ['hidden', 'inert', 'aria-hidden', 'aria-modal', 'open', 'class', 'style',
-                'data-app-shell-active-page', 'data-codex-composer', 'data-chat-canvas', 'data-chat-composer-main-surface',
+                'data-app-shell-active-page', 'data-codex-composer', 'data-chatgpt-composer', 'data-chat-canvas', 'data-chat-composer-main-surface',
                 'id', 'data-testid', 'data-component', 'data-slot', 'data-v4-composer-dock', 'data-turn-id', 'data-turn-key', 'data-settings-content-frame'],
         });
         syncWidgetVisibility();
@@ -593,6 +614,7 @@
     window.addEventListener('popstate', syncWidgetVisibility);
     window.addEventListener('hashchange', syncWidgetVisibility);
     window.addEventListener('resize', syncWidgetVisibility);
+    if (widgetResizeObserver) window.addEventListener('scroll', syncWidgetPlacement, true);
     const interval = setInterval(() => {
         if (isRTL) updateDir();
     }, 1500);
@@ -624,6 +646,7 @@
             if (updateCheck) clearInterval(updateCheck);
             observer.disconnect();
             widgetObserver.disconnect();
+            widgetResizeObserver?.disconnect(); widgetDock = null;
             if (updateDirRAF) cancelAnimationFrame(updateDirRAF);
             clearInterval(interval);
             document.removeEventListener('input', updateDir, { capture: true });
@@ -636,6 +659,7 @@
             window.removeEventListener('popstate', syncWidgetVisibility);
             window.removeEventListener('hashchange', syncWidgetVisibility);
             window.removeEventListener('resize', syncWidgetVisibility);
+            window.removeEventListener('scroll', syncWidgetPlacement, true);
             clearDir();
             ['artl-rtl-style', 'artl-widget-style', 'artl-layout-style', 'artl-app-font-style'].forEach(id => {
                 const style = document.getElementById(id);

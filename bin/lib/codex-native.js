@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createNativeStage } from './native-stage.js';
 import { desktopTargets } from './desktop-adapters.js';
 import { verifyArchiveBaseline, verifyZCodeVendorArchive } from './vendor-baseline.js';
 import { supportPath } from './app-target.js';
@@ -10,7 +11,6 @@ import { execFileSync } from 'node:child_process';
 import * as asar from '@electron/asar';
 import { patchHtml, PAYLOAD_FILENAME } from './html.js';
 import { buildCodexPayload } from './codex.js';
-import { inspectGemini, verifyInstalledGemini, stageGemini, commitGemini, restoreGemini } from './gemini-native.js';
 
 export const CODEX_HTML = ['webview/index.html', 'webview/detached-window.html'];
 const digestSentinel = Buffer.from('AGbevlPCksUGKNL8TSn7wGmJEuJsXb2A');
@@ -200,7 +200,6 @@ function frameworkPath(app) {
 }
 
 export function inspectNative(bundle, htmlPaths = bundle.htmlPaths || CODEX_HTML) {
-    if (bundle.target === 'gemini') return inspectGemini(bundle);
     asar.uncache(bundle.archive);
     if (['antigravity', ...desktopTargets].includes(bundle.target)) {
         let patched = false;
@@ -262,15 +261,11 @@ export function codexProcesses(bundle, { includeBackground = false } = {}) {
         const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
         if (!match || !match[3].startsWith(`${bundle.app}/Contents/`)) return [];
         const executable = path.relative(bundle.app, match[3]);
-        // Standalone task runtimes, crash reporters and the Gemini widget
-        // can outlive the GUI without loading the patched host.
+        // Standalone task runtimes and crash reporters can outlive the GUI without loading the patched host.
         // Every GUI/framework helper and any unknown process still blocks.
         const background = /^Contents\/Resources\/(?:codex-cli\/|cua_node\/)/.test(executable)
             || executable === 'Contents/Resources/native/bare-modifier-monitor'
-            || /^Contents\/Frameworks\/(?:Codex|Electron) Framework\.framework\/Versions\/[^/]+\/Helpers\/browser_crashpad_handler$/.test(executable)
-            || (bundle.target === 'gemini' && ['Contents/Helpers/crashpad_handler',
-                'Contents/Helpers/GeminiAppLauncher.app/Contents/MacOS/GeminiAppLauncher',
-                'Contents/PlugIns/GeminiWidgetExtension.appex/Contents/MacOS/GeminiWidgetExtension'].includes(executable));
+            || /^Contents\/Frameworks\/(?:Codex|Electron) Framework\.framework\/Versions\/[^/]+\/Helpers\/browser_crashpad_handler$/.test(executable);
         if (background && !includeBackground) return [];
         return [{ pid: Number(match[1]), parent: Number(match[2]), executable }];
     });
@@ -293,7 +288,6 @@ export function readNativeState(bundle, paths) {
 // Report installation success only from the actual installed files, rather
 // than a prepared stage or a queued installer that has not committed yet.
 export function verifyInstalledNative(bundle) {
-    if (bundle.target === 'gemini') return verifyInstalledGemini(bundle);
     const state = readNativeState(bundle, nativePaths());
     asar.uncache(bundle.archive);
     const headerHash = hash(asar.getRawHeader(bundle.archive).headerString);
@@ -380,6 +374,9 @@ export function signLocalBundle(app, scratch, { signHelpers = false, preserveHos
 const officialSigners = new Map([
     ['codex', { identifier: 'com.openai.codex', team: '2DC432GLL2' }],
     ['t3', { identifier: 'com.t3tools.t3code', team: 'ARK85ZXQ4Z' }],
+    ['antigravity', { identifier: targetDefinition('antigravity').bundleId, team: 'EQHXZ8M8AV' }],
+    ['opencode', { identifier: targetDefinition('opencode').bundleId, team: '5NZ4Q7NXJ4' }],
+    ['grokbot', { identifier: targetDefinition('grokbot').bundleId, team: 'DCNK4UB866' }],
     ['claude', { identifier: targetDefinition('claude').bundleId, team: 'Q6L2SF6YDW' }],
 ]);
 
@@ -403,8 +400,7 @@ export function stageManagedNative(bundle, official, { payload, host, verifySour
     verifySource(official);
     asar.uncache(bundle.archive);
     const installedHeaderHash = hash(asar.getRawHeader(bundle.archive).headerString);
-    const staging = fs.mkdtempSync(path.join(path.dirname(bundle.app), '.rasta-stage-'));
-    const stagedApp = path.join(staging, path.basename(bundle.app));
+    const { staging, stagedApp } = createNativeStage(bundle.app);
     try {
         const preview = path.join(staging, 'preview');
         const report = { ...prepareNative(official, preview, { payload, host }), app: bundle.app,
@@ -443,7 +439,7 @@ export function commitManagedNative(stage, { verifySource = verifyOfficialBundle
         fs.renameSync(stagedApp, bundle.app);
         fs.renameSync(stateFile, paths.state); stateChanged = true;
         verifyInstalled({ ...bundle, version: official.version });
-        installedMoved = false; officialMoved = false;
+        installedMoved = false; officialMoved = false; stage.committed = true;
         if (previous) {
             try { fs.rmSync(previous.backup, { recursive: true, force: true }); }
             catch { /* An obsolete backup is harmless if macOS denies cleanup. */ }
@@ -460,7 +456,6 @@ export function commitManagedNative(stage, { verifySource = verifyOfficialBundle
 }
 
 export function stageNative(bundle, { allowLocalSigning = false, payload, host, onStep = () => {} } = {}) {
-    if (bundle.target === 'gemini') return stageGemini(bundle, { allowLocalSigning, host });
     if (!allowLocalSigning) throw new Error('In-app Rasta requires local re-signing of Codex. Use the Codex connection in Rasta Library to review and accept replacing the OpenAI signature and possible login/Keychain/permission effects.');
     const paths = nativePaths();
     const previous = readNativeState(bundle, paths);
@@ -475,8 +470,8 @@ export function stageNative(bundle, { allowLocalSigning = false, payload, host, 
     onStep('verifying-app');
     command('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle.app]);
     if (refreshing) command('/usr/bin/codesign', ['--verify', '--deep', '--strict', source.app]);
-    const parent = path.dirname(bundle.app), staging = fs.mkdtempSync(path.join(parent, '.rasta-stage-'));
-    const stagedApp = path.join(staging, path.basename(bundle.app)), preview = path.join(staging, 'preview');
+    const { staging, stagedApp } = createNativeStage(bundle.app);
+    const preview = path.join(staging, 'preview');
     try {
         onStep('preparing-files');
         const report = { ...prepareNative(source, preview, { payload, host, htmlPaths: bundle.htmlPaths, scriptSrc: bundle.scriptSrc, allowDisabledIntegrity: bundle.allowDisabledIntegrity }), app: bundle.app, installedHeaderHash, refreshing };
@@ -508,7 +503,6 @@ export function stageNative(bundle, { allowLocalSigning = false, payload, host, 
 // Commit only after the app exits. The original signed bundle is the backup,
 // and a failed swap restores it before the caller can reopen Codex.
 export function commitNative(stage, { verifyInstalled = verifyInstalledNative } = {}) {
-    if (stage.bundle.target === 'gemini') return commitGemini(stage, { verifyInstalled });
     const { bundle, stagedApp, report } = stage;
     assertCodexClosed(bundle);
     const paths = nativePaths(), previous = readNativeState(bundle, paths);
@@ -537,7 +531,7 @@ export function commitNative(stage, { verifyInstalled = verifyInstalledNative } 
         fs.renameSync(bundle.app, displaced); moved = true;
         fs.renameSync(stagedApp, bundle.app);
         fs.renameSync(stagedState, paths.state); stateChanged = true;
-        verifyInstalled(bundle); moved = false;
+        verifyInstalled(bundle); moved = false; stage.committed = true;
         if (previous && !refreshing) {
             try { fs.rmSync(previous.backup, { recursive: true, force: true }); }
             catch { /* Retain an obsolete backup if the OS denies cleanup. */ }
@@ -555,6 +549,8 @@ export function commitNative(stage, { verifyInstalled = verifyInstalledNative } 
 export function discardNativeStage(stage) {
     if (path.dirname(stage.staging) !== path.dirname(stage.bundle.app)
         || !path.basename(stage.staging).startsWith('.rasta-stage-')) throw new Error('Invalid Codex staging path.');
+    if (!stage.committed && fs.lstatSync(path.join(stage.staging, 'previous-app'), { throwIfNoEntry: false }))
+        throw new Error('The previous installation is still in staging and was kept for recovery.');
     fs.rmSync(stage.staging, { recursive: true, force: true });
 }
 
@@ -568,7 +564,6 @@ export function installNative(bundle, options) {
 }
 
 export function restoreNative(bundle) {
-    if (bundle.target === 'gemini') return restoreGemini(bundle);
     const paths = nativePaths();
     const state = readNativeState(bundle, paths);
     if (!state) return false;

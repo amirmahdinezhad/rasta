@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 test('native Command-Q resolves Quit and terminates with a WebKit first responder', { skip: process.platform !== 'darwin', timeout: 60000 }, () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-menu-test-'));
@@ -39,7 +40,8 @@ app.run()
 `;
         const file = path.join(folder, 'main.swift'), executable = path.join(folder, 'menu-test');
         fs.writeFileSync(file, source.slice(0, entry) + harness);
-        execFileSync('/usr/bin/xcrun', ['swiftc', '-swift-version', '5', file, '-o', executable], { timeout: 45000, stdio: 'pipe' });
+        const claudeSource = fileURLToPath(new URL('../native/ClaudeAutoConnect.swift', import.meta.url));
+        execFileSync('/usr/bin/xcrun', ['swiftc', '-swift-version', '5', file, claudeSource, '-o', executable], { timeout: 45000, stdio: 'pipe' });
         const output = execFileSync(executable, { encoding: 'utf8', timeout: 10000, stdio: 'pipe' });
         assert.match(output, /PASS: Command-Q terminated/);
     } finally { fs.rmSync(folder, { recursive: true, force: true }); }

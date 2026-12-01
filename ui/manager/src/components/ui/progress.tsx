@@ -1,21 +1,28 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Progress as ProgressPrimitive } from "radix-ui";
+import { useActivity } from "@/lib/motion";
 
 function Progress({
   className,
   value,
   sampleInterval,
+  indicatorClassName,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root> & {
   sampleInterval?: number;
+  indicatorClassName?: string;
 }) {
+  const indeterminate = value == null;
+  const { ref, active } = useActivity<HTMLDivElement>(indeterminate);
   return (
     <ProgressPrimitive.Root
+      ref={ref}
       data-slot="progress"
       value={value}
+      data-motion-active={active}
       className={cn(
-        "relative h-2 w-full overflow-hidden rounded-full bg-primary/20",
+        "group/progress relative h-2 w-full overflow-hidden rounded-full bg-primary/20",
         className,
       )}
       {...props}
@@ -23,14 +30,18 @@ function Progress({
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(
-          "h-full w-full rounded-full bg-primary transition-transform motion-reduce:transition-none",
-          sampleInterval
+          "h-full rounded-full bg-primary",
+          indeterminate
+            ? "w-1/3 animate-progress-indeterminate group-data-[motion-active=false]/progress:paused motion-reduce:animate-none motion-reduce:translate-x-full"
+            : "w-full transition-transform motion-reduce:transition-none",
+          !indeterminate && (sampleInterval
             ? "duration-(--download-sample-duration) ease-linear"
-            : "duration-(--motion-ui) ease-(--motion-ease-out)",
+            : "duration-(--motion-ui) ease-(--motion-ease-out)"),
+          indicatorClassName,
         )}
         style={
           {
-            transform: `translateX(-${100 - (value || 0)}%)`,
+            ...(!indeterminate && { transform: `translateX(-${100 - (value || 0)}%)` }),
             "--download-sample-duration": `${sampleInterval || 0}ms`,
           } as React.CSSProperties
         }

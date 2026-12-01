@@ -7,9 +7,11 @@ import { cn } from "@/lib/utils";
 export function Toaster({
   theme,
   panel = false,
+  dialog = false,
 }: {
   theme: "light" | "dark";
   panel?: boolean;
+  dialog?: boolean;
 }) {
   return (
     <Sonner
@@ -17,14 +19,18 @@ export function Toaster({
       position="top-center"
       offset={36}
       mobileOffset={{ top: 20 }}
-      style={panel ? undefined : { "--width": "min(26rem, calc(100vw - 2rem))" } as CSSProperties}
+      style={panel ? undefined : {
+        "--width": dialog ? "min(26rem, calc(100% - 7rem))" : "min(26rem, calc(100vw - 2rem))",
+      } as CSSProperties}
       dir="ltr"
       gap={8}
       closeButton
+      duration={panel ? 2000 : undefined}
       visibleToasts={panel ? 1 : 3}
       className={cn(
         "font-sans! transition-none!",
         panel && "pointer-events-none absolute! inset-x-2! top-2! z-10! w-auto! transform-none!",
+        dialog && "absolute! top-3! right-auto! left-1/2! w-(--width)! transform-[translateX(-50%)]!",
       )}
       icons={{
         success: (
@@ -46,7 +52,7 @@ export function Toaster({
             // Assign the shadow directly because Tailwind's registered shadow properties are unavailable inside the shadow root.
             panel
               ? "pointer-events-auto grid w-full! grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 py-1.5 ps-2.5 pe-10 [box-shadow:var(--shadow-popover)] data-[front=false]:hidden! data-[removed=true]:pointer-events-none! data-[removed=true]:[&>[data-close-button]]:invisible [&>[data-icon]]:col-start-1 [&>[data-icon]]:row-start-1 [&>[data-content]]:col-start-2 [&>[data-content]]:row-start-1 [&>[data-action]]:col-start-2 [&>[data-action]]:row-start-2 [&>[data-action]]:justify-self-start"
-              : "shadow-(--shadow-dialog)",
+              : cn("shadow-(--shadow-dialog)", dialog && "w-full!"),
           ),
           icon: "relative grid size-7 shrink-0 place-items-center rounded-full bg-foreground/6 [&_svg]:size-4",
           content: "min-w-0 flex-1",

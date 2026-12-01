@@ -42,7 +42,9 @@ for (const engine of ['chromium', 'webkit']) {
                 if (scenario === 'rasta-update') {
                     assert.ok((await dialog.innerText()).includes('The Rasta developer needs to release a compatible package.'));
                     await dialog.getByRole('button', { name: action, exact: true }).click();
-                    await page.getByText('No Rasta update available for T3 Code.', { exact: true }).waitFor();
+                    const notifications = dialog.getByRole('region', { name: /Notifications/ });
+                    await notifications.getByText('No Rasta update available for T3 Code.', { exact: true }).waitFor();
+                    await notifications.getByRole('button', { name: 'Close toast' }).click();
                     await dialog.getByRole('heading', { name: heading, exact: true }).waitFor();
                 }
                 if (scenario === 'offline') {
@@ -96,10 +98,26 @@ for (const engine of ['chromium', 'webkit']) {
             const removed = await context.newPage();
             await removed.goto(process.env.RASTA_MANAGER_URL || 'http://127.0.0.1:5173/');
             await removed.waitForFunction(() => window.rastaPreviewControl);
+            const codex = removed.getByRole('dialog', { name: 'Codex', exact: true });
+            await removed.setViewportSize({ width: 390, height: 480 });
+            await removed.getByRole('button', { name: 'Open Codex settings', exact: true }).click();
+            await codex.getByRole('tab', { name: 'Installation', exact: true }).click();
+            await codex.getByRole('button', { name: 'Check for Rasta update', exact: true }).click();
+            const notifications = codex.getByRole('region', { name: /Notifications/ });
+            const message = notifications.getByText('A Rasta package is available for Codex. Open Installation to download it and check compatibility.', { exact: true });
+            await message.waitFor();
+            const toastBounds = await notifications.locator('[data-sonner-toast]').boundingBox();
+            const dialogBounds = await codex.boundingBox();
+            assert.ok(toastBounds.y >= dialogBounds.y && toastBounds.y - dialogBounds.y <= 16);
+            assert.ok(Math.abs((toastBounds.x + toastBounds.width / 2) - (dialogBounds.x + dialogBounds.width / 2)) <= 1);
+            await removed.screenshot({ path: path.join(output, `${engine}-${theme}-update-toast.png`) });
+            await notifications.getByRole('button', { name: 'Close toast' }).click();
+            await message.waitFor({ state: 'hidden' });
+            assert.equal(await codex.isVisible(), true);
+            await removed.setViewportSize({ width: 1040, height: 900 });
             await removed.evaluate(() => window.rastaPreview({ action: 'remove', target: 'codex' }));
             await removed.reload();
             await removed.getByRole('button', { name: 'Open Codex settings', exact: true }).click();
-            const codex = removed.getByRole('dialog', { name: 'Codex', exact: true });
             const codexStatus = codex.getByRole('region', { name: 'Installation status', exact: true });
             await codexStatus.getByRole('heading', { name: 'Install Rasta for Codex', exact: true }).waitFor();
             assert.equal(await codex.getByRole('progressbar').count(), 0, 'a historical removal never shows completed installation progress');

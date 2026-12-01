@@ -24,14 +24,16 @@ import { stageNative, stageManagedNative, commitNative, commitManagedNative, dis
     restoreNative, isCodexRunning, verifyOfficialBundle, nativePaths } from './codex-native.js';
 import { guiPaths, saveJSON, readJSON, agentVersion, releaseBuildId, packageRoot, installedFonts, releaseGUIJob } from './gui-runtime.js';
 import { readingDefaults, readingFile } from './reading-preferences.js';
+import { readClaudeConnectionStatus } from './claude-connection-status.js';
 import { requestCodexQuit } from './codex-after-quit.js';
 import { installUpdateEvent, removeUpdateEvent, updateEventPaths } from './update-events.js';
 import { fetchTrusted, boundedText, parseAppcast, verifyReleaseEnvelope, compareVersions, downloadArtifact, VENDOR_KEY } from './update-feed.js';
+import { readerCompatibility, stageT3Launcher, commitT3Launcher, t3LauncherReceipt, removeT3Launcher } from './t3-launcher-install.js';
 
 export function resolveGUIApp(app) {
     if (!path.isAbsolute(app)) throw new Error('Invalid application path.');
     if (desktopTargets.includes(targetId())) { const bundle = resolveDesktopApp(targetId(), app); if (!bundle) throw Error('Desktop application not found.'); return bundle; }
-    if (['gemini', 'antigravity'].includes(targetId())) { const bundle = resolveGoogleApp(targetId(), app); if (!bundle) throw Error('Google application not found.'); return bundle; }
+    if (targetId() === 'antigravity') { const bundle = resolveGoogleApp(targetId(), app); if (!bundle) throw Error('Google application not found.'); return bundle; }
     if (targetId() === 't3') { const bundle = resolveT3App(app); if (!bundle) throw new Error('T3 Code application not found.'); return bundle; }
     const previous = process.env.ARTL_CODEX_APP;
     try { process.env.ARTL_CODEX_APP = app; const bundle = resolveCodexApp(); if (!bundle) throw new Error('ChatGPT/Codex application not found.'); return bundle; }
@@ -42,7 +44,7 @@ export function releaseConfiguration() {
     return targetReleaseConfiguration(config, targetId());
 }
 export async function checkGUIUpdates(config, { fetcher, osVersion = execFileSync('/usr/bin/sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim(), arch = process.arch, releaseConfig: catalog } = {}) {
-    const bundle = resolveGUIApp(config.app), pkg = bundle.native ? {} : JSON.parse(asar.extractFile(bundle.archive, 'package.json'));
+    const bundle = resolveGUIApp(config.app), pkg = JSON.parse(asar.extractFile(bundle.archive, 'package.json'));
     const releaseConfig = catalog || releaseConfiguration(), signal = AbortSignal.timeout(30000);
     const url = new URL('https://updates.oaistatic.com/codex/app/appcast');
     const paths = guiPaths();
@@ -51,7 +53,9 @@ export async function checkGUIUpdates(config, { fetcher, osVersion = execFileSyn
     for (const [key, value] of Object.entries({ installation_id: installation.id, arch, app_version: bundle.version,
         beta: 'false', 'os-version': osVersion, plan_type: 'unknown' })) url.searchParams.set(key, value);
     let appUpdate = null, appUpdateError = null;
-    if (targetId() === 'codex' && !['download-install', 'download-launch'].includes(config.flow) && !config.setupInstall) {
+    const installedLauncher = t3LauncherReceipt(bundle);
+    const usesLauncher = releaseConfig.launcherTarget === targetId() || Boolean(installedLauncher);
+    if (targetId() === 'codex' && !usesLauncher && !['download-install', 'download-launch'].includes(config.flow) && !config.setupInstall) {
         try {
             const response = await fetchTrusted(url, { signal, fetcher });
             const xml = await boundedText(response, 1024 * 1024);
@@ -69,7 +73,10 @@ export async function checkGUIUpdates(config, { fetcher, osVersion = execFileSyn
             if (applicableRelease(verified)) policy = verified;
         }
     } catch { /* An invalid cache cannot authorize a release or change compatibility policy. */ }
-    const inspectCompatibility = () => hostCompatibility(bundle, { testedVersions: releaseConfig.supportedAppVersions, blockedVersions: [...(releaseConfig.blockedAppVersions || []), ...(policy?.blockedAppVersions || [])] });
+    const inspectCompatibility = () => releaseConfig.launcherOnly && releaseConfig.launcherTarget !== targetId()
+        ? { compatible: false, status: 'unavailable', code: 'rasta-update-required', message: 'A standalone Rasta launcher is unavailable for this app.' }
+        : readerCompatibility(bundle, releaseConfig, policy)
+            || hostCompatibility(bundle, { testedVersions: releaseConfig.supportedAppVersions, blockedVersions: [...(releaseConfig.blockedAppVersions || []), ...(policy?.blockedAppVersions || [])] });
     let compatibility = inspectCompatibility();
     const useNetwork = !config.setupInstall;
     if (useNetwork && releaseConfig?.feedUrl && releaseConfig.publicKey) {
@@ -88,7 +95,7 @@ export async function checkGUIUpdates(config, { fetcher, osVersion = execFileSyn
             }
         } catch (error) { release = null; releaseError = error.message; }
     }
-    let patchMissing = false; try { hostReceipt(bundle); } catch { patchMissing = true; }
+    let patchMissing = false; try { if (!installedLauncher) hostReceipt(bundle); } catch { patchMissing = true; }
     const plan = updatePlan({ ...config, patchMissing, compatibility }, bundle.version, appUpdate, release, releaseConfig);
     const result = { checkedAt: new Date().toISOString(), appVersion: bundle.version, agentVersion: config.agentVersion || agentVersion,
         appUpdate, appUpdateError, ...plan, releaseBuildId, releaseConfigured: !!releaseConfig?.feedUrl, releaseError };
@@ -113,12 +120,17 @@ function verifyVendorArchive(file, item, runtime) {
 
 export function prepareGUIStage(request, { onStep } = {}) {
     const { config } = request, bundle = resolveGUIApp(config.app);
-    {
-        const catalog = releaseConfiguration();
-        const compatibility = hostCompatibility(request.official || bundle, { testedVersions: catalog.supportedAppVersions, blockedVersions: catalog.blockedAppVersions });
-        if (!compatibility.compatible) throw connectionError(compatibility.code || 'rasta-update-required', compatibility.message);
+    const release = releaseConfiguration();
+    if (release.launcherOnly && release.launcherTarget !== targetId())
+        throw connectionError('rasta-update-required', 'A standalone Rasta launcher is unavailable for this app.');
+    const compatibility = readerCompatibility(bundle, release)
+        || hostCompatibility(request.official || bundle, { testedVersions: release.supportedAppVersions, blockedVersions: release.blockedAppVersions });
+    if (!compatibility.compatible) throw connectionError(compatibility.code || 'rasta-update-required', compatibility.message);
+    if (release.launcherTarget === targetId() || (bundle.target === 't3' && release.t3Launcher) || t3LauncherReceipt(bundle)) {
+        if (request.official) throw Error('Update the official application with its own updater before preparing its launcher.');
+        return stageT3Launcher(bundle, config);
     }
-    const options = { allowLocalSigning: true, onStep, payload: bundle.native ? undefined : buildCodexPayload(installedFonts(), { target: targetId() }),
+    const options = { allowLocalSigning: true, onStep, payload: buildCodexPayload(installedFonts(), { target: targetId() }),
         host: { app: config.app, runtime: config.runtime, agentVersion: config.agentVersion, target: targetId(), ...(bundle.desktopAdapter ? { desktopAdapter: bundle.desktopAdapter } : {}) } };
     return request.official ? stageManagedNative(bundle, request.official, options) : stageNative(bundle, options);
 }
@@ -145,7 +157,8 @@ function removeSupersededRuntimes(paths, config, jobFolder) {
         !runtimeName.test(path.basename(runtime)) || !fs.lstatSync(paths.runtimes).isDirectory()) return;
     const active = fs.lstatSync(runtime);
     if (!active.isDirectory()) return;
-    const receipt = hostReceipt(resolveGUIApp(app));
+    const bundle = resolveGUIApp(app);
+    const receipt = t3LauncherReceipt(bundle) || hostReceipt(bundle);
     if (receipt.app !== app || receipt.runtime !== runtime || receipt.agentVersion !== config.agentVersion ||
         (receipt.target || 'codex') !== targetId()) return;
     // A concurrent preparation may have created a runtime before acquiring the job lock.
@@ -261,14 +274,14 @@ export async function runGUIJob(job, overrides = {}) {
             checkCancellation();
             if (latest.requiresAppUpdate) throw connectionError('app-update-required', 'Update ' + targetName() + ' to ' + latest.targetVersion + ' first, using its own updater. Then return to Rasta and check again.');
             if (!latest.supported) throw connectionError('rasta-update-required', 'The app changed after preparation. Check for a compatible Rasta update before installing.');
-            if (safeStorageTargets.has(bundle.target)) {
+            if (!stage.launcher && safeStorageTargets.has(bundle.target)) {
                 publish({ phase: 'authorizing-keychain', progress: 1 });
                 await (overrides.authorizeKeychain || authorizeHostKeychain)(stage, controller.signal);
                 checkCancellation();
             }
-            publish({ phase: 'quitting', progress: 1 });
+            if (!stage.liveAttach) publish({ phase: 'quitting', progress: 1 });
             // Only this explicit Install approval can request normal termination.
-            if (running(bundle)) {
+            if (!stage.liveAttach && running(bundle)) {
                 try {
                     const request = (overrides.quit || requestCodexQuit)(bundle.app);
                     manualQuit = codex && request === 'already-closed' && running(bundle);
@@ -285,7 +298,7 @@ export async function runGUIJob(job, overrides = {}) {
         const allowManualQuit = codex && action !== 'restore';
         const quitDeadline = interactive ? Date.now() + (allowManualQuit ? 120000 : 30000) : null;
         let closedSince = null;
-        while (true) {
+        while (!stage?.liveAttach) {
             checkCancellation();
             if (quitDeadline && Date.now() >= quitDeadline) throw connectionError('app-quit-failed', allowManualQuit
                 ? 'Codex did not quit in time. Try again, choose Launch, then quit Codex with Command-Q if needed. Rasta will reopen it after installation.'
@@ -295,19 +308,34 @@ export async function runGUIJob(job, overrides = {}) {
             await delay(250, undefined, { signal: controller.signal });
         }
         checkCancellation(); clearInterval(cancellation); publish({ phase: 'installing', progress: 1 });
-        if (action === 'restore') (overrides.restore || restoreNative)(bundle);
+        if (action === 'restore') {
+            if (!removeT3Launcher(bundle)) (overrides.restore || restoreNative)(bundle);
+        }
         else {
+            if (stage.liveAttach) {
+                const previousLauncher = t3LauncherReceipt(bundle);
+                if (previousLauncher && previousLauncher.connectionMode !== 'manager') {
+                    (overrides.quit || requestCodexQuit)(previousLauncher.launcher);
+                    const deadline = Date.now() + 10000;
+                    while (running({ app: previousLauncher.launcher })) {
+                        if (Date.now() >= deadline) throw Error('Close the previous Claude reading window, then choose Launch again.');
+                        checkCancellation(); await delay(150);
+                    }
+                }
+            }
             beginSupportMigration(migration);
             // A reinstalled host can still have old Rasta values in renderer storage.
             if (!fs.existsSync(nativePaths().state)) saveJSON(readingFile(paths.support), readingDefaults, { overwrite: false });
-            if (stage.report.managedUpdate) (overrides.commitManaged || commitManagedNative)(stage); else (overrides.commit || commitNative)(stage);
+            if (stage.launcher) commitT3Launcher(stage);
+            else if (stage.report.managedUpdate) (overrides.commitManaged || commitManagedNative)(stage);
+            else (overrides.commit || commitNative)(stage);
             committed = true;
             saveJSON(paths.config, { ...next, initialInstall: false, setupInstall: false });
         }
         committed = true;
         if (interactive) fs.rmSync(paths.cache, { force: true });
         let autoPromptError = null;
-        try { if (action === 'restore') (overrides.removeEvent || removeUpdateEvent)(next); else { const event = (overrides.installEvent || installUpdateEvent)(next); retirePriorUpdateEvent(migration, priorEvent, event); } }
+        try { if (action === 'restore' || stage?.launcher) (overrides.removeEvent || removeUpdateEvent)(next); else { const event = (overrides.installEvent || installUpdateEvent)(next); retirePriorUpdateEvent(migration, priorEvent, event); } }
         catch (error) { if (action === 'restore') throw error; autoPromptError = error.message; }
         if (action !== 'restore') {
             try { removeRecoverySetup(); }
@@ -317,12 +345,18 @@ export async function runGUIJob(job, overrides = {}) {
             publish({ phase: 'reopening', progress: 1 });
             fs.rmSync(paths.ready, { force: true });
             const launchedAt = Date.now();
-            await (overrides.open || (app => execFileSync('/usr/bin/open', [app], { stdio: 'pipe' })))(bundle.app);
+            if (stage?.managerConnection && !overrides.open) execFileSync('/usr/bin/open', ['-a', stage.launcher, 'rasta://connection/claude?connect=1'], { stdio: 'pipe' });
+            else await (overrides.open || (app => execFileSync('/usr/bin/open', [app], { stdio: 'pipe' })))(stage?.managerConnection ? 'rasta://connection/claude?connect=1' : stage?.launcher || bundle.app);
             if (overrides.confirmReady) await overrides.confirmReady(bundle, next.agentVersion);
             else {
                 let ready = false;
                 for (let i = 0; i < 120; i++) {
                     const value = readJSON(paths.ready);
+                    if (bundle.target === 'claude' && stage?.launcher) {
+                        const status = readClaudeConnectionStatus({ app: bundle.app, runtime: next.runtime });
+                        if (status?.phase === 'needs-action' && status.at >= launchedAt)
+                            throw connectionError(status.code, 'Continue Claude setup in Rasta Library.');
+                    }
                     if (running(bundle) && value?.app === bundle.app && value.agentVersion === next.agentVersion && value.at >= launchedAt) { ready = true; break; }
                     await delay(500);
                 }
@@ -344,7 +378,7 @@ export async function runGUIJob(job, overrides = {}) {
         const cleanup = [];
         const attempt = fn => { try { fn(); } catch (error) { cleanup.push(error.message); } };
         if (downloadFolder) attempt(() => fs.rmSync(downloadFolder, { recursive: true, force: true }));
-        if (stage) attempt(() => (overrides.discard || discardNativeStage)(stage));
+        if (stage) attempt(() => stage.launcher ? fs.rmSync(stage.staging, { recursive: true, force: true }) : (overrides.discard || discardNativeStage)(stage));
         // A complete/prior bundle stays in the separate verified backup.
         for (const name of ['chatgpt.zip', 'official', 'install-request.json']) attempt(() => fs.rmSync(path.join(job.folder, name), { recursive: true, force: true }));
         attempt(() => fs.rmSync(paths.cancel, { force: true }));

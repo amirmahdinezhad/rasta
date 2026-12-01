@@ -16,9 +16,9 @@ const FORMATS = { '.woff2': 'woff2', '.woff': 'woff', '.ttf': 'truetype', '.otf'
 
 // Read the bundle identity; ChatGPT.app is accepted only when it actually
 // contains Codex. No app resources, signatures or integrity metadata are edited.
-export function resolveCodexApp() {
+export function resolveCodexApp(explicit = null) {
     if (os.platform() !== 'darwin') return null;
-    const override = process.env.ARTL_CODEX_APP;
+    const override = explicit || process.env.ARTL_CODEX_APP;
     const candidates = override ? [override] : [
         '/Applications/Codex.app', path.join(os.homedir(), 'Applications/Codex.app'),
         '/Applications/ChatGPT.app', path.join(os.homedir(), 'Applications/ChatGPT.app'),
@@ -41,9 +41,8 @@ export function resolveCodexApp() {
 }
 
 // Embed fonts in the presentation script so no font download is needed.
-export function buildCodexPayload(fonts = collectFonts(), { target = '', panelSource } = {}) {
+export function buildCodexPayload(fonts = collectFonts(), { target = '', panelSource, binaryFonts = ['antigravity', 'claude', 'opencode', 'zcode', 'grokbot'].includes(target) } = {}) {
     const fa = buildFontList(fonts.fa), en = buildFontList(fonts.en);
-    const binaryFonts = ['antigravity', 'claude', 'opencode', 'zcode', 'grokbot'].includes(target);
     const faces = binaryFonts ? '' : fonts.all.map(({ family, file, ext }) => {
         const mime = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' }[ext];
         const escaped = family.replace(/'/g, "\\'");

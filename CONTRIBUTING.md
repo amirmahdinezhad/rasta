@@ -11,7 +11,7 @@ npm run test:gui
 ```
 
 - Work on a separate branch; add a relevant regression test for a bug fix.
-- Edit the shared Electron payload in `bin/payloads/desktop-payload.js`. Run the affected host suites for Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot. Use `npm run test:gemini` for native Gemini changes.
+- Edit the shared Electron payload in `bin/payloads/desktop-payload.js`. Run the affected host suites for Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot.
 - Keep app copy, comments, release notes and documentation in English. The root README's Persian guide is the only translated guide. RTL fixtures and reading samples may contain Persian/Arabic content; their instructions stay English. Follow [the language policy](AGENTS.md#language-policy).
 - Bug reports should include app name/version/build, Rasta version, macOS/architecture, reproduction steps and expected/actual results. Remove chat content and account information.
 - Use Rasta Library for connection installation, updates and removal. Runtime and package helpers are internal to Library.

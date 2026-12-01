@@ -26,16 +26,8 @@ export function updateEventPaths(app) {
     }
     return { label, domain: `gui/${process.getuid()}`, plist: path.join(home, 'Library/LaunchAgents', label + '.plist'), state: path.join(guiPaths().support, 'update-event.json') };
 }
-function fingerprintPaths(app) {
-    const archive = path.join(app, 'Contents/Resources/app.asar');
-    // Read the executable name from this bundle, not the current process's selected target.
-    if (fs.existsSync(archive) || !fs.existsSync(path.join(app, 'Contents/Info.plist'))) return ['Contents/Info.plist', 'Contents/Resources/app.asar'];
-    const info = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Contents/Info.plist')], { encoding: 'utf8', stdio: 'pipe' }));
-    if (info.CFBundleIdentifier !== 'com.google.GeminiMacOS' || typeof info.CFBundleExecutable !== 'string' || !info.CFBundleExecutable || path.basename(info.CFBundleExecutable) !== info.CFBundleExecutable) throw Error('Unknown native application fingerprint.');
-    return ['Contents/Info.plist', path.join('Contents/MacOS', info.CFBundleExecutable)];
-}
 export function appFingerprint(app) {
-    return fingerprintPaths(app).map(name => {
+    return ['Contents/Info.plist', 'Contents/Resources/app.asar'].map(name => {
         const stat = fs.statSync(path.join(app, name)); return [stat.dev, stat.ino, stat.size, stat.mtimeMs].join(':');
     }).join('|');
 }
