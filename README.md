@@ -28,7 +28,12 @@ Rasta 1.0.1 supports Apple Silicon Macs running macOS 13.5 or later. Rasta Libra
 2. Open the DMG and drag **Rasta.app** into **Applications**.
 3. Open **Rasta → Library**, turn on the connection for your app, and choose **Launch** when preparation finishes.
 
-If macOS blocks the first launch of a trusted ad hoc signed copy, open **System Settings → Privacy & Security** and choose **Open Anyway** for Rasta.
+Rasta uses ad-hoc signing. It has no Apple Developer ID signature or notarization. If macOS blocks the first launch of a copy you trust, remove quarantine from that app bundle and open it with these commands in Terminal.
+
+```sh
+sudo xattr -dr com.apple.quarantine "/Applications/Rasta.app"
+open "/Applications/Rasta.app"
+```
 
 ## Updates
 
@@ -60,7 +65,12 @@ Rasta uses the [MIT License](LICENSE). Vazir uses the [SIL Open Font License](bi
 2. فایل DMG را باز کنید و **Rasta.app** را به پوشهٔ **Applications** بکشید.
 3. راستا را باز کنید، در **Library** اتصال برنامهٔ موردنظرتان را روشن کنید و پس از آماده‌شدن **Launch** را بزنید.
 
-اگر macOS جلوی اجرای اول نسخه‌ای با امضای محلی را گرفت و به نسخه‌ای که دانلود کرده‌اید اعتماد دارید، در **System Settings → Privacy & Security** برای راستا **Open Anyway** را بزنید.
+راستا از امضای محلی (ad-hoc) استفاده می‌کند و امضای Apple Developer ID یا تأیید notarization اپل را ندارد. اگر macOS جلوی اجرای اول نسخه‌ای را گرفت که به آن اعتماد دارید، با دستورهای زیر در Terminal ویژگی قرنطینه را از بستهٔ همان برنامه حذف و آن را باز کنید.
+
+```sh
+sudo xattr -dr com.apple.quarantine "/Applications/Rasta.app"
+open "/Applications/Rasta.app"
+```
 
 ### به‌روزرسانی
 
