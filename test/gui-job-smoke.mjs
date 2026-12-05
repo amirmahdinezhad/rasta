@@ -23,6 +23,20 @@ const workerSource = fs.readFileSync(workerFile, 'utf8');
 assert.ok(workerSource.includes('await runGUIJob(readJSON(file));'));
 const authorized = path.join(dir, 'authorized-fixture');
 fs.writeFileSync(workerFile, workerSource.replace('await runGUIJob(readJSON(file));', `
+// Model only the publisher requirement for this exact synthetic host.
+// Real deep/strict signatures, staging, Library approval and rollback still run.
+const childProcess = await import('node:child_process');
+const { syncBuiltinESMExports } = await import('node:module');
+const originalExec = childProcess.default.execFileSync;
+childProcess.default.execFileSync = (command, args, options) => {
+    const requirement = args.indexOf('--test-requirement');
+    if (command === '/usr/bin/codesign' && requirement >= 0 &&
+        [${JSON.stringify(path.join(dir, 'app/ChatGPT.app'))}, ${JSON.stringify(path.join(dir, 'app/T3 Code.app'))}].includes(args.at(-1))) {
+        args = [...args.slice(0, requirement), ...args.slice(requirement + 2)];
+    }
+    return originalExec(command, args, options);
+};
+syncBuiltinESMExports();
 const job = readJSON(file);
 await runGUIJob(job, {
     check: async () => ({ available: false, supported: true, appUpdate: null }),
@@ -38,6 +52,13 @@ try {
     const catalog = read(path.join(sourceRuntime, 'bin/release-config.json'));
     assert.ok(catalog.supportedAppVersions.length >= 1, 'the installer records inspected hosts without restricting capability-based installation');
     const app = await nativeFixture(path.join(dir, 'app'), catalog.supportedAppVersions[0], true, catalog.target || 'codex'), original = fs.readFileSync(app.archive);
+    // Separate launchers retain the host's name and original icon.
+    const plist = path.join(app.app, 'Contents/Info.plist');
+    const info = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', plist]));
+    fs.writeFileSync(plist, JSON.stringify({ ...info, CFBundleName: path.basename(app.app, '.app'), CFBundleIconFile: 'Original.icns' }));
+    execFileSync('/usr/bin/plutil', ['-convert', 'xml1', plist]);
+    fs.copyFileSync(path.join(setup, 'Contents/Resources/Rasta.icns'), path.join(app.app, 'Contents/Resources/Original.icns'));
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', app.app]);
     const { privateKey, publicKey } = generateKeyPairSync('ed25519');
     const file = path.join(dir, 'signed.zip'); fs.writeFileSync(file, 'fixture for mapped CryptoKit verifier');
     const raw = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
@@ -89,7 +110,7 @@ try {
         assert.equal(fs.existsSync(recovery), false, 'current connections use the central manager instead of creating a second Setup app');
         if (action === 'repair') {
             assert.equal(read(path.join(nativePaths(dir).support, 'gui-config.json')).managedByRasta, true);
-            assert.equal(fs.existsSync(authorized), catalog.target === 't3', 'Launch authorizes only the applicable fixture');
+            assert.equal(fs.existsSync(authorized), catalog.target === 't3' && !catalog.launcherTarget, 'Launch authorizes only an applicable native-patch fixture');
         }
         if (action === 'restore') {
             for (let i = 0; i < 100 && fs.existsSync(support); i++) await delay(100);
