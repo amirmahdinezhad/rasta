@@ -1,11 +1,11 @@
-import { launcherTargets } from '../bin/lib/t3-launcher-install.js';
+import { connectionBuildConfiguration } from './connection-build-config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolveCodexApp } from '../bin/lib/codex.js';
 import { copyPackage, copyPortableNode } from '../bin/lib/gui-runtime.js';
-import { targetDefinition, targetReleaseConfiguration } from '../bin/lib/targets.js';
+import { targetDefinition } from '../bin/lib/targets.js';
 import { edKey, trustedURL } from '../bin/lib/update-feed.js';
 import { buildNative, buildUI, buildIcon } from './shared-build.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -20,8 +20,6 @@ const localCandidate = process.env.ARTL_LOCAL_CANDIDATE === '1';
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json')));
 const launcherTrial = process.env.ARTL_STANDALONE_LAUNCHERS === '1';
 if (launcherTrial && !localCandidate && !pkg.localTestBuildId) throw Error('Standalone launcher trials require a local candidate.');
-const legacyT3Launcher = target.id === 't3' && Boolean(pkg.localTestBuildId);
-const localLauncher = legacyT3Launcher || (launcherTrial && launcherTargets.includes(target.id));
 if (localCandidate && (process.env.ARTL_RELEASE_FEED || process.env.ARTL_RELEASE_PUBLIC_KEY))
     throw new Error('A local candidate cannot also override the release feed.');
 buildNative('RastaPackageTool.swift', helper, architecture);
@@ -35,11 +33,9 @@ fs.rmSync(path.join(runtime, 'bin/manager'), { recursive: true, force: true });
 {
     const configPath = path.join(runtime, 'bin/release-config.json');
     const config = JSON.parse(fs.readFileSync(configPath));
-    const targetConfig = targetReleaseConfiguration(config, target.id);
-    if (launcherTrial) targetConfig.launcherOnly = true;
-    if (localLauncher) targetConfig.launcherTarget = target.id;
-    if (localLauncher && target.id === 'claude') targetConfig.claudeInspector = true;
-    if (process.env.ARTL_RELEASE_BUILD_ID) targetConfig.libraryUpdatesOnly = true;
+    const targetConfig = connectionBuildConfiguration(config, target.id, {
+        launcherTrial, releaseBuildId: process.env.ARTL_RELEASE_BUILD_ID,
+    });
     fs.writeFileSync(configPath, JSON.stringify(targetConfig, null, 2) + '\n');
 }
 if (localCandidate) {

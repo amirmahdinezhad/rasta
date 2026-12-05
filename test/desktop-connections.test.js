@@ -83,7 +83,7 @@ for (const [id, version] of [['claude', '4.4212.0'], ['opencode', '1.19.5'], ['o
         const config = targetReleaseConfiguration({ feedUrl: 'codex-feed', supportedAppVersions: ['codex'], blockedAppVersions: ['codex'] }, id);
         assert.equal(config.feedUrl, null); assert.deepEqual(config.supportedAppVersions, []); assert.deepEqual(config.blockedAppVersions, []);
         changeConnectionPreferences(id, 'reading-save', { fs: '18' }, { scan: () => [] });
-        for (const other of Object.keys(targets).filter(other => other !== id)) assert.equal(managerPreferences(other, { scan: () => [] }).reading.fs, '16');
+        for (const other of Object.keys(targets).filter(other => other !== id)) assert.equal(managerPreferences(other, { scan: () => [] }).reading.fs, '14');
     } finally {
         if (stage) discardNativeStage(stage);
         if (oldHome === undefined) delete process.env.ARTL_CODEX_STATE_HOME; else process.env.ARTL_CODEX_STATE_HOME = oldHome;

@@ -19,6 +19,11 @@ try {
         });
         const page = await context.newPage(); page.on('pageerror', error => console.error(error.message)); await page.goto(`http://127.0.0.1:${server.address().port}`);
         const trigger = page.getByRole('button', { name: 'Rasta update available. Open Rasta', exact: true }); await trigger.waitFor();
+        const badge = trigger.locator('.artl-update-badge');
+        for (const [scheme, color] of [['light', 'rgb(38, 112, 79)'], ['dark', 'rgb(150, 211, 179)']]) {
+            await page.emulateMedia({ colorScheme: scheme });
+            assert.equal(await badge.evaluate(el => getComputedStyle(el).backgroundColor), color);
+        }
         assert.equal(await page.locator('.artl-widget-panel,.artl-version,#artl-font-add,#artl-update-check,#artl-update-restore').count(), 0);
         const bounds = await trigger.boundingBox(); await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2); await page.mouse.down();
         if (reducedMotion === 'reduce') assert.equal(await trigger.evaluate(el => getComputedStyle(el).transform), 'none');

@@ -61,6 +61,8 @@ import { ReadingSettings } from "./ReadingSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
 import { RemoveConnections } from "./RemoveConnections";
 import { SettingsCard } from "./SettingsCard";
+import { UpdateDot } from "@/components/ui/update-dot";
+import { useCoreUpdateNotice } from "./useCoreUpdateNotice";
 import { appLogo } from "./assets";
 import { RastaMark } from "./RastaMark";
 import { cn } from "@/lib/utils";
@@ -143,9 +145,13 @@ export default function App() {
     [coreTask, setCoreTask] = useState<"check" | "download" | "install" | null>(null);
   const [coreCheckResult, setCoreCheckResult] = useState<"current" | "failed" | null>(null);
   const settingsUpdateButton = useRef<HTMLButtonElement>(null);
+  const [settingsUpdateCard, setSettingsUpdateCard] = useState<HTMLElement | null>(null);
   const coreBusy = coreTask !== null;
   const coreUpdate = state.coreUpdate;
   const coreReady = coreUpdate?.phase === "ready" && newer(coreUpdate.version, state.version);
+  const { offeredVersion, unread: coreUnread, check: discoverCore } = useCoreUpdateNotice(
+    state.version, coreBusy, settings, settingsUpdateCard, coreReady ? coreUpdate.version : undefined,
+  );
   const coreVerifying = coreTask === "download" && (coreUpdate?.phase === "verifying" || coreReady);
   const coreDownloading = coreTask === "download" && !coreVerifying;
   const coreProgress = coreDownloading && coreUpdate?.phase === "downloading" && typeof coreUpdate.progress === "number"
@@ -158,6 +164,7 @@ export default function App() {
     : coreTask === "install" ? "Updating…"
     : coreReady ? window.rastaPreview ? "Simulate restart and update" : "Restart and update"
     : coreFailed ? "Update failed · Retry"
+    : offeredVersion ? window.rastaPreview ? "Simulate download" : "Download update"
     : "Check for update";
   const CoreActionIcon = coreTask === "check" ? Refresh
     : coreDownloading ? ArrowDown
@@ -165,6 +172,7 @@ export default function App() {
     : coreTask === "install" ? Package
     : coreReady ? Download
     : coreFailed ? AlertCircle
+    : offeredVersion ? Download
     : Search;
   const [appearance, setAppearance] = useState<Appearance>(() => {
     const saved = localStorage.getItem(appearanceKey);
@@ -279,8 +287,8 @@ export default function App() {
     setCoreCheckResult(null);
     setCoreTask("check");
     try {
-      const result = await rpc({ action: "core-check" });
-      if (newer(result.version, state.version)) setCoreOffer(result.version);
+      const version = await discoverCore();
+      if (version) setCoreOffer(version);
       else {
         setCoreCheckResult("current");
         toast.success("Rasta is up to date.");
@@ -293,6 +301,7 @@ export default function App() {
     }
   };
   const runCoreUpdate = async (task: "download" | "install") => {
+    setCoreCheckResult(null);
     setCoreTask(task);
     try {
       await rpc({ action: task === "download" ? "core-update" : "core-install" });
@@ -343,14 +352,16 @@ export default function App() {
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
-                aria-label="Rasta settings"
-                className="size-9 rounded-full bg-muted p-0 text-muted-foreground shadow-(--shadow-control) duration-(--motion-hover) ease-in-out hover:bg-foreground/15 hover:text-foreground"
+                aria-label={coreUnread ? "Rasta settings · Update available" : "Rasta settings"}
+                title={coreUnread ? "Rasta settings · Update available" : "Rasta settings"}
+                className="relative size-9 rounded-full bg-muted p-0 text-muted-foreground shadow-(--shadow-control) duration-(--motion-hover) ease-in-out hover:bg-foreground/15 hover:text-foreground"
                 onClick={() => {
                   returnFocus.current = document.activeElement as HTMLElement;
                   setSettings(true);
                 }}
               >
                 <Settings className="size-[18px] [&_[stroke-width]]:stroke-2" />
+                {coreUnread && <UpdateDot />}
               </Button>
             </div>
           </header>
@@ -737,9 +748,12 @@ export default function App() {
                 </section>
                 <div className="grid auto-rows-fr gap-3 @md:grid-cols-2">
                   <SettingsCard
+                    ref={setSettingsUpdateCard}
                     id="rasta-updates-heading"
                     title="Rasta app updates"
-                    description="Updates for the Rasta app only."
+                    description={offeredVersion
+                      ? `Rasta ${offeredVersion} is ${coreReady ? "ready to install" : "available"}.`
+                      : "Updates for the Rasta app only."}
                   >
                     <Button
                       ref={settingsUpdateButton}
@@ -750,6 +764,7 @@ export default function App() {
                       onClick={() => {
                         if (coreBusy) return;
                         if (coreReady) void runCoreUpdate("install");
+                        else if (offeredVersion) setCoreOffer(offeredVersion);
                         else void checkCore();
                       }}
                     >

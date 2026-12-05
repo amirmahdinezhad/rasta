@@ -18,8 +18,10 @@ try {
     const manager = path.join(stage, 'Rasta.app/Contents/Resources/runtime');
     run('/usr/bin/codesign', ['--verify', '--deep', '--strict', path.join(stage, 'Rasta.app')]);
     const config = JSON.parse(fs.readFileSync(path.join(manager, 'bin/manager-config.json')));
+    const feeds = config.localTestFeeds || config.bundledFeeds;
+    assert.equal(Object.keys(feeds || {}).length, 7, 'The manager must contain all seven signed Library feeds.');
     const reports = [];
-    for (const [id, envelope] of Object.entries(config.localTestFeeds)) {
+    for (const [id, envelope] of Object.entries(feeds)) {
         const manifest = verifyReleaseEnvelope(envelope, config.publicKey, 'darwin-arm64', id);
         const host = resolveConnectionApp(id, { discoverOnly: true });
         if (!host) { reports.push({ target: id, feedVersion: manifest.agentVersion, result: 'Host not installed; native first-check remains pending' }); continue; }
@@ -45,14 +47,21 @@ saveJSON(paths.cache,{available:true,release:{agentVersion:'99.0.0'},releaseBuil
 const status=JSON.parse(execFileSync(process.execPath,[runtime+'/bin/gui-service.js','--rpc','status','--app',app],{encoding:'utf8'}));assert.equal(status.ok,true);assert.equal(status.value.update,null);
 const catalog=releaseConfiguration();assert.equal(catalog.libraryUpdatesOnly,true);
 const actual=${JSON.stringify(envelope)};
-const refresh=feed=>checkGUIUpdates(cfg,{releaseConfig:catalog,arch:'arm64',fetcher:async()=>Response.json(feed)});
-const first=await refresh(actual),again=await refresh(actual);assert.equal(first.release?.agentVersion,${JSON.stringify(config.version)});assert.equal(again.release?.agentVersion,first.release.agentVersion);
+let refreshCount=0;const refresh=feed=>checkGUIUpdates(cfg,{releaseConfig:catalog,arch:'arm64',fetcher:async()=>{refreshCount++;return Response.json(feed)}});
+const first=await refresh(actual),again=await refresh(actual);assert.equal(first.releaseError,null);assert.equal(again.releaseError,null);assert.equal(refreshCount,2);
+// An already patched host correctly suppresses an offer of the same version.
+// Check the authenticated policy too, so both pristine and installed hosts verify the feed.
+assert.deepEqual(JSON.parse(fs.readFileSync(paths.support+'/compatibility-policy.json')),actual);
+const feedVersion=JSON.parse(Buffer.from(actual.payload,'base64')).agentVersion;assert.equal(feedVersion,${JSON.stringify(config.version)});
+if(first.release)assert.equal(first.release.agentVersion,feedVersion);else{assert.equal(first.available,false);assert.equal(first.phase,'up-to-date')}
+assert.equal(again.release?.agentVersion,first.release?.agentVersion);
 const {privateKey,publicKey}=generateKeyPairSync('ed25519');const trial={...catalog,publicKey:publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('base64')};
-const asset={url:'https://github.com/amirmahdinezhad/rasta/releases/download/v1.0.1/trial.zip',size:10,sha256:'a'.repeat(64)};
+const nextParts=${JSON.stringify(config.version)}.split('.').map(Number);nextParts[2]++;const nextVersion=nextParts.join('.');
+const asset={url:'https://github.com/amirmahdinezhad/rasta/releases/download/v'+nextVersion+'/trial.zip',size:10,sha256:'a'.repeat(64)};
 const signed=(version,library)=>{const payload=Buffer.from(JSON.stringify({schema:1,target,agentVersion:version,supportedAppVersions:[],downloads:{'darwin-arm64':asset},...(library?{libraryDownloads:{'darwin-arm64':{...asset,size:4,url:asset.url.replace('trial.zip','library.zip'),engine:'b'.repeat(64)}}}:{blockedAppVersions:[status.value.appVersion]})}));return{payload:payload.toString('base64'),signature:sign(null,payload,privateKey).toString('base64')}};
 const old=signed('99.0.0',false);const check=feed=>checkGUIUpdates(cfg,{releaseConfig:trial,arch:'arm64',fetcher:async()=>Response.json(feed)});
-const obsolete=await check(old);assert.equal(obsolete.release,null);const newer=await check(signed('1.0.1',true));assert.equal(newer.release?.agentVersion,'1.0.1');if(newer.compatibility.compatible)assert.equal(newer.available,true);
-console.log(JSON.stringify({target,hostVersion:status.value.appVersion,feedVersion:first.release.agentVersion,firstCheck:true,refresh:true,staleCacheIgnored:true,obsoleteSetupIgnored:true,newerCompatibleOffered:newer.compatibility.compatible?newer.available:null,mode:catalog.claudeInspector?'claude-inspector':catalog.launcherTarget||'native',manualAcceptance:'pending'}));`;
+const obsolete=await check(old);assert.equal(obsolete.release,null);const newer=await check(signed(nextVersion,true));assert.equal(newer.release?.agentVersion,nextVersion);if(newer.compatibility.compatible)assert.equal(newer.available,true);
+console.log(JSON.stringify({target,hostVersion:status.value.appVersion,feedVersion,firstCheck:true,refresh:true,sameVersionOffered:Boolean(first.release),staleCacheIgnored:true,obsoleteSetupIgnored:true,newerCompatibleOffered:newer.compatibility.compatible?newer.available:null,mode:catalog.claudeInspector?'claude-inspector':catalog.launcherTarget||'native',manualAcceptance:'pending'}));`;
         reports.push(JSON.parse(run(path.join(runtime, 'node'), ['--input-type=module', '-e', script], {
             env: { ...process.env, ARTL_TARGET: id, ARTL_CODEX_STATE_HOME: home }, timeout: 45000,
         })));

@@ -26,6 +26,9 @@ Host controls retain their interaction states around the fixed mark.
 | Action text | #FFFFFF | #202020 |
 | Connected status | #26704F | #96D3B3 |
 | Destructive action | #B54343 | #F3A3A3 |
+| Update notice | #26704F | #96D3B3 |
+
+Owner selection, 5 December 2026: use a static green dot for unseen manager updates on the circular Settings control, with Update available in its accessible name and tooltip. Keep the dot outside the gear layout. The single settings dialog shows the available version and an explicit Download action. Clear the dot only after the update card is visible; retain its version and action, remember acknowledgement per release and give a later release a new dot. Reuse Orbilap's silent launch/daily discovery, offline offer retention and separate download/restart actions. The shared in-host shortcut's update dot uses the same appearance-adaptive green. Activity indicators and ordinary actions retain their neutral tokens. Preview: `http://127.0.0.1:5173/?preview=update-notice` (simulated).
 
 Actions and installation activity use achromatic theme tokens. The owner explicitly confirmed on 26 November 2026 that activity emphasis must not introduce blue or another hue. Use stronger neutral contrast for the active card outline, inset status area and progress bar. Existing success and destructive states retain their semantic colors and text; provider marks retain their original colors.
 

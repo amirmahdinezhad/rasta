@@ -11,8 +11,8 @@ const { chromium } = await import(
 );
 const browser = await chromium.launch({ headless: true });
 const base = process.env.RASTA_MANAGER_URL || "http://127.0.0.1:5173/";
-const output = path.resolve("dist/shadcn-preview");
-fs.mkdirSync(output, { recursive: true });
+fs.mkdirSync(path.resolve("dist"), { recursive: true });
+const output = fs.mkdtempSync(path.resolve("dist/manager-react-"));
 try {
     const page = await browser.newPage({
         viewport: { width: 940, height: 780 },
@@ -270,7 +270,7 @@ try {
     await t3Switch.waitFor({ state: "detached" });
     await page.getByRole("tab", { name: "Reading", exact: true }).click();
     await page.getByRole("button", { name: "Font", exact: true }).getByText("Vazir", { exact: true }).waitFor();
-    await page.getByRole("combobox", { name: "Size", exact: true }).getByText("16 px", { exact: true }).waitFor();
+    await page.getByRole("combobox", { name: "Size", exact: true }).getByText("14 px", { exact: true }).waitFor();
     await page.getByRole("combobox", { name: "Spacing", exact: true }).getByText("Comfortable", { exact: true }).waitFor();
     await page.getByRole("switch", { name: "Right-to-left reading", exact: true, checked: true }).waitFor();
     await page.getByRole("switch", { name: "Enable force RTL", exact: true, checked: false }).waitFor();
@@ -543,7 +543,7 @@ try {
         return dialog;
     };
     const claude = await openClaudeInstallation();
-    const prepareTest = claude.getByRole("button", { name: "Prepare test build", exact: true });
+    const prepareTest = claude.getByRole("button", { name: "Update Claude connection", exact: true });
     await prepareTest.click();
     await claude.getByRole("button", { name: "Simulate Launch", exact: true }).click();
     const installedClaude = claude.getByRole("heading", { name: "Rasta is installed in Claude", exact: true });
@@ -558,4 +558,5 @@ try {
     );
 } finally {
     await browser.close();
+    fs.rmSync(output, { recursive: true, force: true });
 }

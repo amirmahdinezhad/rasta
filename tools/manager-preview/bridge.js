@@ -12,11 +12,12 @@ export { readingDefaults };
     const zcodeRecovery = preview === 'zcode-recovery';
     const previewLoading = preview === 'loading';
     const localTest = preview === 'local-test';
+    const updateNotice = preview === 'update-notice';
     let firstStatus = true;
-    const storageKey = 'rasta-manager-preview-v6' + (claudeSetup || claudeRecovery || zcodeRecovery || localTest || installationProgress ? '-' + preview : '');
+    const storageKey = 'rasta-manager-preview-v6' + (claudeSetup || claudeRecovery || zcodeRecovery || localTest || installationProgress || updateNotice ? '-' + preview : '');
     const coreCandidate = '1.1.38';
     const initial = () => ({
-        version: '1.1.37', localTest,
+        version: '1.1.37', localTest, offerCoreUpdate: updateNotice,
         apps: [
             {
                 id: 'codex', name: 'Codex', app: '/Preview/Codex.app', hostVersion: '26.1103.41825', installed: true, version: '1.1.36',

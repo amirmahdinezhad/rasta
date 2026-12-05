@@ -33,7 +33,7 @@ for (const engine of [chromium, webkit]) {
             const state = await page.evaluate(() => window.rastaPreview({ action: 'status' }));
             const app = state.apps.find(item => item.id === id);
             assert.equal(app.cachedVersion, undefined);
-            assert.deepEqual(state.preferences[id].reading, { fs: '16', lh: '1.6', isRTL: true, forceRTL: false, fixAtSign: false });
+            assert.deepEqual(state.preferences[id].reading, { fs: '14', lh: '1.6', isRTL: true, forceRTL: false, fixAtSign: false });
         };
         const prepare = async (id, name) => {
             await card(id).getByRole('button', { name: `Open ${name} settings` }).click();

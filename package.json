@@ -1,6 +1,6 @@
 {
   "name": "rasta",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Right-to-left reading for AI agent apps on macOS, with automatic text direction, per-reply controls, and custom typography.",
   "type": "module",
   "scripts": {

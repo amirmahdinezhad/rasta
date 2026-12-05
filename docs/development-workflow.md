@@ -90,7 +90,7 @@ Send the tested Apple Silicon DMG directly to the owner. The owner replaces Rast
 then keeps each existing host connection until choosing Launch in Library.
 The bundled signed connection package works before publication. When manually
 moving from a higher-numbered connection, choose **Install bundled Rasta
-1.0.1** in its Installation tab. The package is staged and the original host
+1.0.2** in its Installation tab. The package is staged and the original host
 remains active until the owner chooses Launch.
 
 For direct testing of unreleased adapters, use `tools/local-candidate-build.mjs`
@@ -136,7 +136,7 @@ superseded GitHub releases.
 
 ## Reusing build products and cleaning local candidates
 
-The GUI, manager and DMG builders reuse unchanged Swift helpers, panel and native UI and generated icons via a content-verified cache under `.cache/build`. Keys cover source, relevant assets and lockfiles, mode, architecture, Node/compiler/SDK identity and build environment. A changed or corrupted product is rebuilt; security and release gate results are never reused. The cache keeps at most 24 entries / 128 MiB and never contains app bundles, account data or signing keys. Disposable source copies share the canonical cache when RASTA_LOCAL_SOURCE is set. Remove `.cache/build` to force rebuilding these products.
+The GUI, manager and DMG builders reuse unchanged Swift helpers, panel/reader/native UI and generated icons via a content-verified cache under `.cache/build`. Keys cover source, relevant assets and lockfiles, mode, architecture, Node/compiler/SDK identity and build environment. A changed or corrupted product is rebuilt; security and release gate results are never reused. The cache keeps at most 24 entries / 128 MiB and never contains app bundles, account data or signing keys. Disposable source copies share the canonical cache when RASTA_LOCAL_SOURCE is set. Remove `.cache/build` to force rebuilding these products.
 
 The local candidate builder emits the manager ZIP beside its DMG and independently verifies them and all connection archives before writing local-build-verification.json. Its generated app bundles, verified extractions and synthetic test-home are removed in a finally block; required ZIPs and delivery evidence remain. Do not depend on a persistent `dist/local-candidate/Rasta.app` or `verified/` after the command returns. Failed compilation does not cache a partial product, and failed candidates do not replace prior named delivery archives. Release-check reports include per-command seconds; cache logs distinguish compilation from a verified reuse.
 

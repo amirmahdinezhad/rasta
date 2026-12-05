@@ -129,6 +129,8 @@ try {
         const dmg = path.join(directory, `Rasta-${version}-${platform}.dmg`);
         archive(app, zip);
         run(process.execPath, ['tools/build-manager-dmg.mjs'], { env: { ...vars, ARTL_MANAGER_DMG: dmg }, stdio: 'inherit' });
+        run('/usr/bin/codesign', ['--force', '--sign', signingIdentity, dmg]);
+        run('/usr/bin/codesign', ['--verify', '--strict', dmg]);
         if (notaryProfile) {
             notarize(dmg);
             run('/usr/bin/xcrun', ['stapler', 'staple', dmg]);
@@ -152,7 +154,7 @@ try {
         for (const item of build.artifacts)
             verifyConnection(directory, item, path.join(folder, item.target), platform, engine);
         const alias = 'Rasta-Apple-Silicon.dmg';
-        fs.copyFileSync(path.join(directory, build.manager.dmg), path.join(directory, alias), fs.constants.COPYFILE_EXCL);
+        fs.linkSync(path.join(directory, build.manager.dmg), path.join(directory, alias));
     }
     run('git', ['diff', '--exit-code', 'HEAD']);
     save(path.join(directory, 'candidate.json'), candidate);
@@ -160,6 +162,11 @@ try {
     fs.renameSync(directory, outputDirectory);
     console.log(`Verified the Apple Silicon release in ${outputDirectory}. Review file sizes and checksums in candidate.json.`);
 } catch (error) {
+    // Keep concise failure evidence, never extracted apps or downloaded build runtimes.
+    fs.rmSync(path.join(directory, 'build'), { recursive: true, force: true });
+    for (const entry of fs.readdirSync(directory)) {
+        if (/\.(?:zip|dmg)$/.test(entry)) fs.rmSync(path.join(directory, entry), { force: true });
+    }
     console.error(`Release build stopped. Local evidence was retained in ${directory}.`);
     throw error;
 }

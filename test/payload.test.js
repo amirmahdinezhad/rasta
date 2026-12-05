@@ -515,7 +515,7 @@ describe('desktop-payload', () => {
     it('keeps layout untouched while only text RTL is on', () => {
         const { byId } = runPayload();
         assert.ok(byId['artl-rtl-style'], 'text rtl style should be on');
-        assert.match(byId['artl-rtl-style'].textContent, /font-size: 16px/);
+        assert.match(byId['artl-rtl-style'].textContent, /font-size: 14px/);
         assert.match(byId['artl-rtl-style'].textContent, /line-height: 1\.6/);
         assert.ok(!byId['artl-layout-style'], 'layout style must stay off by default');
     });
@@ -532,7 +532,7 @@ describe('desktop-payload', () => {
         const { byId } = runPayload({ seed: '{"enFont":"Gone","fs":"99","lh":"9.9"}' });
         const css = byId['artl-rtl-style'].textContent;
         assert.ok(css.includes("'EnTest'"), 'stale enFont should fall back to first entry');
-        assert.ok(css.includes('font-size: 16px'), 'stale font size should fall back to 16');
+        assert.ok(css.includes('font-size: 14px'), 'stale font size should fall back to 14');
         assert.ok(css.includes('line-height: 1.6'), 'stale line-height should fall back to 1.6');
     });
 

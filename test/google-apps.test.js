@@ -93,8 +93,8 @@ test('Google preferences, workers and release configuration never fall back to C
         const scan = () => [];
         changeConnectionPreferences('antigravity', 'reading-save', { fs: '18' }, { scan });
         assert.equal(managerPreferences('antigravity', { scan }).reading.fs, '18');
-        assert.equal(managerPreferences('codex', { scan }).reading.fs, '16');
-        assert.equal(managerPreferences('t3', { scan }).reading.fs, '16');
+        assert.equal(managerPreferences('codex', { scan }).reading.fs, '14');
+        assert.equal(managerPreferences('t3', { scan }).reading.fs, '14');
         const config = { feedUrl: 'codex-feed', supportedAppVersions: ['26.1'], t3FeedUrl: 't3-feed', supportedT3Versions: ['0.1.7'], blockedAppVersions: ['26.0'] };
         const antigravity = targetReleaseConfiguration(config, 'antigravity');
         assert.equal(antigravity.feedUrl, null); assert.deepEqual(antigravity.supportedAppVersions, []); assert.deepEqual(antigravity.blockedAppVersions, []);

@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { testCoreUpdateNotice } from './helpers/core-update-notice.mjs';
 if (!process.env.ARTL_PLAYWRIGHT_MODULE) throw Error('Provide ARTL_PLAYWRIGHT_MODULE.');
 const engines = await import(pathToFileURL(process.env.ARTL_PLAYWRIGHT_MODULE).href);
 execFileSync('npm', ['--prefix', 'ui/manager', 'run', 'build', '--', '--mode', 'native'], { stdio: 'pipe' });
@@ -21,6 +22,7 @@ try {
     for (const engine of ['chromium', 'webkit']) {
         const browser = await engines[engine].launch({ headless: true });
         try {
+            await testCoreUpdateNotice(browser, `http://127.0.0.1:${server.address().port}/`, engine);
             const page = await browser.newPage({ viewport: { width: 940, height: 780 } });
             const errors = []; page.on('pageerror', e => errors.push(e.message));
             await page.addInitScript(() => {
@@ -94,4 +96,7 @@ try {
             console.log(`PASS: ${engine} compiled tabs (220ms), loading action, reduced motion and installation status.`);
         } finally { await browser.close(); }
     }
-} finally { await new Promise(resolve => server.close(resolve)); }
+} finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+}

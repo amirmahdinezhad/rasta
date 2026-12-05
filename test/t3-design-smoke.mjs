@@ -3,27 +3,23 @@ import { installReadingBridge, setReading } from './helpers/browser-reading.js';
 // conversations, servers or account state are opened by this test.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import * as asar from '@electron/asar';
 import { resolveT3App } from '../bin/lib/t3.js';
 import { buildCodexPayload } from '../bin/lib/codex.js';
 const { chromium } = await import(pathToFileURL(process.env.ARTL_PLAYWRIGHT_MODULE).href);
-const folder = path.resolve('dist/design-preview/t3');
-fs.mkdirSync(folder, { recursive: true });
 const archive = process.env.ARTL_T3_ASAR || resolveT3App()?.archive;
 if (!archive || !fs.existsSync(archive)) throw new Error('Install T3 Code or provide ARTL_T3_ASAR.');
-const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
 const client = 'apps/server/dist/client';
 const css = asar.listPackage(archive).find(name => new RegExp('^/' + client + '/assets/main-[^/]+\\.css$').test(name));
 assert.ok(css, 'real T3 stylesheet');
 const payload = buildCodexPayload(undefined, { target: 't3' });
-const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/t3.css"></head><body><main><button id="host">T3 action</button><div class="messages-timeline-scroll"><div data-timeline-row-kind="message" data-message-role="assistant" data-message-id="fixture"><div class="chat-markdown"><p>سلام T3</p></div></div></div><div class="composer-tiptap"><div class="ProseMirror" contenteditable="true"><p>سلام</p></div></div></main><script src="/payload.js"></script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/t3.css"></head><body><main><button id="host">T3 action</button><div class="messages-timeline-scroll"><div data-timeline-row-kind="message" data-message-role="assistant" data-message-id="fixture"><div class="chat-markdown"><p>سلام T3</p></div></div></div><div data-chat-composer-main-surface="true"><div class="composer-tiptap"><div class="ProseMirror" contenteditable="true"><p>سلام</p></div></div><button id="model-picker" class="text-xs"><span data-chat-provider-model-picker-label="true" class="min-w-0 flex-1 overflow-hidden truncate max-w-56">4 Neon High</span></button><div data-chat-composer-top-drawer="true"><button id="pending-option">Choose an option</button></div></div></main><script src="/payload.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const isCSS = req.url === '/t3.css', isJS = req.url === '/payload.js';
     res.setHeader('Content-Type', isCSS ? 'text/css' : isJS ? 'text/javascript' : 'text/html; charset=utf-8');
-    res.end(isCSS ? asar.extractFile(archive, css.slice(1)) : isJS ? payload : html);
+    res.end(isCSS ? asar.extractFile(archive, css.slice(1)) : isJS ? payload : req.url === '/baseline' ? html.replace('<script src="/payload.js"></script>', '') : html);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.ARTL_CHROMIUM_EXECUTABLE });
@@ -31,6 +27,11 @@ try {
     for (const theme of ['Light', 'Dark']) {
         const context = await browser.newContext({ viewport: { width: 760, height: 1000 }, reducedMotion: 'reduce', colorScheme: theme.toLowerCase() });
         await installReadingBridge(context); const page = await context.newPage();
+        await page.goto(`http://127.0.0.1:${server.address().port}/baseline`);
+        const modelTypography = await page.locator('[data-chat-provider-model-picker-label]').evaluate(el => {
+            const style = getComputedStyle(el);
+            return { fontSize: style.fontSize, lineHeight: style.lineHeight };
+        });
         const errors = []; page.on('pageerror', error => errors.push(error.message));
         await page.goto(`http://127.0.0.1:${server.address().port}`);
         await page.locator('[data-message-id="fixture"]').evaluate(row => {
@@ -61,9 +62,21 @@ try {
         assert.equal(await page.locator('.ProseMirror p').getAttribute('dir'), 'rtl');
         assert.equal(await page.locator('.artl-widget-panel,.artl-version,.artl-accent-swatch,#artl-font-add').count(), 0);
         assert.equal(await page.locator('.artl-widget-trigger').isVisible(), false);
-        await setReading(page, { fs: '18' }); await page.reload();
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('.chat-markdown p')).fontSize === '18px');
-        await page.screenshot({ path: path.join(folder, 'reading-' + theme.toLowerCase() + '.png') });
+        for (const fs of ['14', '16', '18']) {
+            await setReading(page, { fs, forceRTL: true }); await page.reload();
+            await page.waitForFunction(fs => getComputedStyle(document.querySelector('.chat-markdown p')).fontSize === fs + 'px', fs);
+            assert.deepEqual(await page.locator('[data-chat-provider-model-picker-label]').evaluate(el => {
+                const style = getComputedStyle(el);
+                return { fontSize: style.fontSize, lineHeight: style.lineHeight };
+            }), modelTypography, 'T3 model label keeps vendor typography when reading size changes');
+            for (const selector of ['#model-picker', '[data-chat-provider-model-picker-label]']) {
+                assert.equal(await page.locator(selector).getAttribute('dir'), null);
+                assert.equal(await page.locator(selector).evaluate(el => el.classList.contains('artl-text-node')), false);
+            }
+            assert.equal(await page.locator('.ProseMirror p').evaluate(el => getComputedStyle(el).fontSize), fs + 'px');
+            assert.equal(await page.locator('#pending-option').getAttribute('dir'), 'rtl');
+            assert.equal(await page.locator('#pending-option').evaluate(el => getComputedStyle(el).fontSize), fs + 'px');
+        }
         assert.deepEqual(errors, []); await context.close();
     }
     const context = await browser.newContext({ reducedMotion: 'reduce' });
@@ -116,5 +129,5 @@ try {
     await page.getByRole('button', { name: 'Font', exact: true }).getByText('Vazir', { exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('.chat-markdown p').evaluate(el => getComputedStyle(el).fontFamily), /RastaUser_/);
     await context.close();
-    console.log('PASS: real T3 CSS, mixed-language replies, RTL composer, code isolation, preferences and live custom glyphs during a pending settings read.');
+    console.log('PASS: real T3 CSS, original model-label sizes at all reading sizes, mixed-language replies, RTL composer, code isolation, preferences and live custom glyphs during a pending settings read.');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

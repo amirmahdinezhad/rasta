@@ -36,6 +36,7 @@ body > :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):has
   --border: #e2e2e2;
   --input: #939393;
   --ring: #737373;
+  --update-notice: #26704f;
   --radius: 1rem;
   --segment-track: #e2e2e2;
   --segment-selection: rgb(255 255 255 / 0.12);
@@ -96,6 +97,7 @@ body > :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):has
   --border: #333333;
   --input: #6c6c6c;
   --ring: #a3a3a3;
+  --update-notice: #96d3b3;
   --segment-track: #191919;
   --segment-selection: rgb(255 255 255 / 0.04);
   --segment-sheen: linear-gradient(

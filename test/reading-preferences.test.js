@@ -19,7 +19,7 @@ it('starts every Library connection with Vazir and the same reading settings', t
     for (const id of Object.keys(targets)) {
         assert.deepEqual(managerPreferences(id, { scan: () => [] }), {
             selected: 'vazir', fonts: [], active: null,
-            reading: { isRTL: true, forceRTL: false, fixAtSign: false, fs: '16', lh: '1.6' },
+            reading: { isRTL: true, forceRTL: false, fixAtSign: false, fs: '14', lh: '1.6' },
         }, id);
     }
 });
@@ -42,7 +42,7 @@ it('skips unchanged reading preferences before and after the first save', t => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-reading-noop-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const file = path.join(root, 'reading.json');
-    assert.equal(saveReadingPreferences({ fs: '16' }, file).fs, '16');
+    assert.equal(saveReadingPreferences({ fs: '14' }, file).fs, '14');
     const baseline = { fs: '18', lh: '1.8' };
     assert.equal(saveReadingPreferences({ fs: '18', lh: '1.8' }, file, baseline).fs, '18');
     assert.equal(fs.existsSync(file), false);

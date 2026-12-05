@@ -8,7 +8,7 @@ macOS desktop
 
 ## Product Purpose
 
-Rasta adds right-to-left reading to seven macOS AI agent apps, including Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot. Library manages each connection independently in a native AppKit window using WKWebView. The Apple Silicon 1.0.1 release candidate and signed local test builds cover all seven connections.
+Rasta adds right-to-left reading to seven macOS AI agent apps, including Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot. Library manages each connection independently in a native AppKit window using WKWebView. The Apple Silicon 1.0.0 release candidate and signed local test builds cover all seven connections.
 
 ## Operating Context
 
@@ -20,7 +20,11 @@ Deliver the current release as an Apple Silicon installer with a matching signed
 
 The manager owns fonts, reading settings, updates and removal. Users can remove any reading font, including bundled Vazir, while the connection has another usable font. Removing the active font selects Vazir when available, or the first remaining imported font. Host quick actions open the appropriate connection.
 
-Every new Library connection starts with Rasta enabled, Vazir at 16 px, Comfortable spacing, Enable RTL on and Force RTL off. Updates and repairs retain the preferences saved for each connection.
+Rasta checks its signed manager update feed silently on launch and once per day while running. An unseen newer version adds a static green dot to Settings and an accessible update label. The settings update card shows the offered version and Download action. Seeing that card acknowledges only that version and clears the dot; a later version gets a new notice. Offline automatic checks retain an existing offer without a toast. Download and restart remain separate explicit actions. Connection shortcuts inside all supported hosts also use a green update dot. These semantic notices do not recolor installation activity or other controls.
+
+Every new Library connection starts with Rasta enabled, Vazir at 14 px, Comfortable spacing, Enable RTL on and Force RTL off. Updates and repairs retain the preferences saved for each connection.
+
+In T3, reading size and line spacing apply to conversation text, the editor and pending questions. Model/account labels and resting composer toolbar controls retain the host's size and spacing.
 
 Enable RTL (Right-to-left reading in Library) controls both Force RTL and Type @ with Shift+2 for every supported host. Turning off Enable RTL disables both switches and stops both behaviors. Library and the shared host panel keep the saved choices visible on the disabled switches. Turning RTL back on restores those choices.
 
@@ -62,6 +66,8 @@ Keep the Rasta identity, actual provider logos, English interface copy and the e
 
 Use a black tile and three white strokes for Rasta manager icons and documentation artwork. Connection launchers use the original host icon and the original bundle display name followed by `(with Rasta)`, preserving qualifiers such as `(Beta)`. The Library header and in-app reading controls use appearance-adaptive marks.
 
+Codex, T3 Code, Antigravity, OpenCode, ZCode and Grok Bot packages select the separate launcher installation path by default, including ordinary release packages. After the owner chooses Launch in Library, the launcher is placed beside the original host app. This must not depend on a local-trial build flag. Claude follows the manager-owned connection decision below.
+
 ## Accessibility & Inclusion
 
 Keep keyboard access, visible focus, explicit control names and reduced-motion support. Reading preferences and updates remain independent for each connection.
@@ -77,3 +83,9 @@ Owner selection, 2026-12-01: allow Accessibility before the first requested Clau
 Owner selection, 2026-12-01: replace the previous hidden Claude launcher with native functionality inside Rasta itself. The local candidate requests Rasta Accessibility before a closed Claude is opened, watches starts of the original signed host, migrates the recognized old launcher transactionally and creates no separate Claude (with Rasta) app through Library. Closing the manager window keeps observation active; explicit Quit stops it until reopen. A scoped login agent starts the same Rasta at login after setup succeeds. Native owner acceptance is pending. Evidence: docs/verification/claude-manager-owned.
 
 Claude manager-owned test feedback, 2026-12-01: owner reported successful testing of the delivered candidate. Record general acceptance only; no individual checklist results or publication approval were inferred. The owner then requested a concise access explanation in Claude settings. Copy describes actual menu automation, unchanged official app/signature, no sign-in/paid-feature bypass, broad macOS permission and revocation; it makes no blanket legal guarantee.
+
+## Current local test delivery
+
+5 December 2026: same-version Apple Silicon 1.0.0 local candidate includes the 14 px defaults and publisher-verification recovery copy. Local packaging/integrity and all seven signed feed checks passed. Native owner acceptance remains pending; no public publication is authorized. Exact bytes and scope: `docs/verification/current-local-test` and the current delivery entry in `task.md`.
+
+5 December follow-up: the owner reported the delivered local candidate tested successfully in general. The subsequent update-notice change is preview only; the owner explicitly deferred publication. Its source/UI evidence is in `docs/verification/update-notice`; no new candidate or native acceptance is claimed.

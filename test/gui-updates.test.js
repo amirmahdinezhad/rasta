@@ -272,8 +272,8 @@ it('requires explicit Launch approval and saves first-install reading defaults b
         const job = { schema: 1, id: 'explicit', folder, action: 'repair', config };
         const approval = path.join(folder, 'install-request.json');
         const reading = path.join(paths.support, 'reading-preferences.json');
-        const defaults = { fs: '16', lh: '1.6', isRTL: true, forceRTL: false, fixAtSign: false };
-        const customized = { ...defaults, fs: '14', lh: '1.8', isRTL: false, forceRTL: true };
+        const defaults = { fs: '14', lh: '1.6', isRTL: true, forceRTL: false, fixAtSign: false };
+        const customized = { ...defaults, fs: '16', lh: '1.8', isRTL: false, forceRTL: true };
         let expectedReading = defaults;
         let quit = 0, committed = 0, approved = false, result;
         const overrides = { check: async () => ({ available: false, supported: true }), stage: () => ({ report: {} }),

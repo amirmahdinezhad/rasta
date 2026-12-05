@@ -58,7 +58,10 @@
         .artl-widget-trigger:not([data-panel])[data-active=false] { color:var(--artl-muted); background:var(--artl-soft); }
         .artl-widget-trigger:where(:not([data-keyboard=true])):active { transform:scale(.97); }
         .artl-widget-trigger:not([data-panel]):focus-visible { outline:2px solid var(--artl-accent); outline-offset:3px; }
-        .artl-update-badge { width:5px; height:5px; border-radius:50%; background:var(--artl-accent); }
+        .artl-update-badge { width:5px; height:5px; border-radius:50%; background:#26704f; pointer-events:none; }
+        @media(prefers-color-scheme:dark) { .artl-update-badge { background:#96d3b3; } }
+        :root:is(.dark,[data-theme="dark"]) .artl-update-badge { background:#96d3b3; }
+        :root:is(.light,[data-theme="light"]) .artl-update-badge { background:#26704f; }
         .artl-widget-trigger[data-panel] .artl-update-badge { position:absolute; right:-2px; top:-2px; box-shadow:0 0 0 2px var(--artl-base); }
         .artl-quick-error { max-width:240px; padding:8px 12px; background:var(--artl-base); color:var(--artl-text); border:1px solid var(--artl-line); border-radius:10px; }
         @media(prefers-color-scheme:dark) { .artl-widget-container { --artl-base:#1c1c1c; --artl-text:#f2f2f2; --artl-muted:#a3a3a3; --artl-accent:#e8e8e8; --artl-ink:#e8e8e8; --artl-line:#333; --artl-soft:#303030; --artl-panel-trigger:#242424; --artl-panel-trigger-hover:#2c2c2c; --artl-panel-trigger-open:#343434; } }
@@ -425,7 +428,10 @@
     // (.composer-tiptap / .ProseMirror / [data-testid="composer-editor"]).
     // All of them are listed here; legacy selectors are kept for older builds
     // across supported app views.
-    const CONTENT_SCOPE = '.chat-markdown, [class*="ChatMarkdown"], [class*="chat-message"], [data-user-message-body], [data-user-message-footer], [data-timeline-root], [data-timeline-row-id], [data-message-id], [data-message-role], [data-assistant-citation-viewport], [data-queued-message-id], [data-testid="composer-editor"], [data-composer-rich-text], .composer-tiptap, .ProseMirror, [contenteditable="true"], textarea, .monaco-chat-request, .monaco-chat-response, .interactive-input-part, .chat-input-part, .interactive-session, [data-chat-composer-surface], [data-chat-composer-body], [data-chat-composer-main-surface], [data-chat-composer-top-drawer], [data-chat-composer-overlay], [data-chat-composer-tasks-drawer], [data-pending-user-input-toggle], [data-approval-detail]';
+    const CONTENT_SCOPE = '.chat-markdown, [class*="ChatMarkdown"], [class*="chat-message"], [data-user-message-body], [data-user-message-footer], [data-timeline-root], [data-timeline-row-id], [data-message-id], [data-message-role], [data-assistant-citation-viewport], [data-queued-message-id], [data-testid="composer-editor"], [data-composer-rich-text], .composer-tiptap, .ProseMirror, [contenteditable="true"], textarea, .monaco-chat-request, .monaco-chat-response, .interactive-input-part, .chat-input-part, .interactive-session, [data-chat-composer-top-drawer], [data-chat-composer-tasks-drawer], [data-pending-user-input-toggle], [data-approval-detail]';
+    // T3's composer surfaces also contain model/account labels and toolbar
+    // controls. Only its editor and pending-question content use reading sizes.
+    const COMPOSER_SURFACE_SCOPE = '[data-chat-composer-surface], [data-chat-composer-body], [data-chat-composer-main-surface], [data-chat-composer-overlay]';
 
     // Sent messages use rich-text-user-turn and a bubble, while MCP questions
     // use a form boundary instead of the main composer's request attribute.
@@ -438,7 +444,7 @@
     const CODEX_FORCE_SCOPE = `[data-markdown-text-style], [data-markdown-copy], ${CODEX_MESSAGE_SCOPE}, ${CODEX_QUESTION_SCOPE}, ${CODEX_QUEUE_SCOPE}`;
 
     function inContentScope(el) {
-        return !!(el.closest && el.closest(`${CONTENT_SCOPE}, ${CODEX_CONTENT_SCOPE}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
+        return !!(el.closest && el.closest(`${CONTENT_SCOPE}, ${CODEX_CONTENT_SCOPE}${CHAT_TARGET !== 't3' ? ', ' + COMPOSER_SURFACE_SCOPE : ''}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
     }
 
     // Forced RTL is scoped to readable content: the message transcript, the

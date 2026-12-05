@@ -9,7 +9,7 @@ export async function installReadingBridge(context) {
 }
 export async function setReading(page, input) {
     await page.evaluate(input => {
-        const defaults = { isRTL: true, forceRTL: false, fixAtSign: false, fs: '16', lh: '1.6' };
+        const defaults = { isRTL: true, forceRTL: false, fixAtSign: false, fs: '14', lh: '1.6' };
         const prior = JSON.parse(localStorage.getItem('reading-fixture') || 'null') || JSON.parse(localStorage.getItem('rasta-config') || '{}');
         localStorage.setItem('reading-fixture', JSON.stringify({ ...defaults, ...prior, ...input }));
         window.dispatchEvent(new Event('focus'));

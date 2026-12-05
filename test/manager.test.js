@@ -504,7 +504,7 @@ test('manager starts per-app jobs inline and approves only its recorded job', as
         assert.equal(managerPreferences('codex', { scan }).selected, 'vazir');
         changeConnectionPreferences('t3', 'reading-save', { fs: '18', isRTL: false }, { scan });
         assert.equal(managerPreferences('t3', { scan }).reading.fs, '18');
-        assert.equal(managerPreferences('codex', { scan }).reading.fs, '16');
+        assert.equal(managerPreferences('codex', { scan }).reading.fs, '14');
         assert.throws(() => changeConnectionPreferences('t3', 'reading-save', { fs: '999' }, { scan }), /Invalid/);
         assert.equal(managerPreferences('t3', { scan }).reading.fs, '18');
         const codexFont = changeConnectionPreferences('codex', 'font-import', input, { scan });

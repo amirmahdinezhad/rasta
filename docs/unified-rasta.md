@@ -1,6 +1,6 @@
 # Unified Rasta application
 
-Rasta.app Library manages the seven macOS connections. Each Rasta DMG contains the manager, its portable runtime and compact packages for its release scope. The Apple Silicon 1.0.1 candidate includes all seven connections. The [release workflow](development-workflow.md) covers signed local test builds and release acceptance.
+Rasta.app Library manages the seven macOS connections. Each Rasta DMG contains the manager, its portable runtime and compact packages for its release scope. The Apple Silicon 1.0.2 candidate includes all seven connections. The [release workflow](development-workflow.md) covers signed local test builds and release acceptance.
 
 ## Installation
 
