@@ -237,7 +237,9 @@ export function mount(
       <>
         <Dialog
           modal={false}
-          instant={trigger.dataset.keyboard === "true"}
+          // Embedded native windows can suspend CSS animation frames while occluded.
+          // Keep the panel readable and let Radix unmount it without animationend.
+          instant
           open={open}
           onOpenChange={(value) => {
             if (!value && fontInteractionActive.current) return;

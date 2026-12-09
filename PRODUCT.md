@@ -46,6 +46,8 @@ Shared host panel toasts use a two-second display duration before dismissal. Son
 
 The in-app Rasta shortcut appears only on a visible chat surface, including an empty chat with its composer. Leaving chat hides the shortcut and dismisses its open panel.
 
+The shared host panel opens fully opaque and dismisses without waiting for CSS animation completion, so an occluded native host cannot strand the panel at an invisible entry frame or retain its closed shell. This reliability rule applies to the embedded panel boundary across all connections.
+
 In Grok Bot, the Rasta shortcut stays above the visible composer dock as its height changes. The shared panel opens above the shortcut and fits the available viewport. Other hosts retain their existing placement.
 
 Provider cards show the app logo, connection status and settings. The switch starts installation for supported connections that are not installed. Installed connections show a trash button that opens removal confirmation.

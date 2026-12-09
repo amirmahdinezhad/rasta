@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 if (!process.env.ARTL_PLAYWRIGHT_MODULE) throw Error('Provide ARTL_PLAYWRIGHT_MODULE and start npm run preview:manager.');
 const engines = await import(pathToFileURL(process.env.ARTL_PLAYWRIGHT_MODULE).href);
 const base = process.env.RASTA_MANAGER_URL || 'http://127.0.0.1:5173/';
-fs.mkdirSync('dist/shadcn-preview', { recursive: true });
+const readingDefaults = JSON.parse(fs.readFileSync(new URL('../bin/assets/reading-defaults.json', import.meta.url)));
+const screenshotRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-panel-smoke-'));
 
 async function checkMenuEntry(menu, animated) {
     const motion = await menu.evaluate(el => {
@@ -76,6 +78,7 @@ async function checkOpenCodeFontPlacement(browser) {
     } finally { await page.close(); }
 }
 
+try {
 for (const engine of ['chromium', 'webkit']) {
     const browser = await engines[engine].launch({ headless: true });
     try {
@@ -87,10 +90,10 @@ for (const engine of ['chromium', 'webkit']) {
             await page.goto(new URL('panel-preview', base).href);
             const trigger = page.getByRole('button', { name: 'Open Rasta panel', exact: true });
             await trigger.waitFor();
-            await page.waitForFunction(() => {
+            await page.waitForFunction(({ fs, lh }) => {
                 const text = document.querySelector('[data-markdown-text-style]'), style = getComputedStyle(text);
-                return style.fontFamily.includes('Vazir') && style.fontSize === '16px' && Math.abs(parseFloat(style.lineHeight) - 25.6) < 0.1;
-            });
+                return style.fontFamily.includes('Vazir') && style.fontSize === fs + 'px' && Math.abs(parseFloat(style.lineHeight) - Number(fs) * Number(lh)) < 0.1;
+            }, readingDefaults);
             assert.equal(await trigger.getAttribute('data-active'), 'true');
             await trigger.click();
             await page.getByRole('dialog', { name: 'Rasta', exact: true }).waitFor();
@@ -448,7 +451,7 @@ for (const engine of ['chromium', 'webkit']) {
             }
             assert.deepEqual(await savedDependencies(), [true, false]);
             await dialog.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
-            await page.screenshot({ path: path.resolve(`dist/shadcn-preview/connection-panel-${engine}-${reducedMotion}.png`) });
+            await page.screenshot({ path: path.join(screenshotRoot, `connection-panel-${engine}-${reducedMotion}.png`) });
             await page.keyboard.press('Escape');
             await dialog.waitFor({ state: 'hidden' });
             await page.getByRole('button', { name: 'Switch appearance' }).click();
@@ -565,7 +568,7 @@ for (const engine of ['chromium', 'webkit']) {
             assert.ok(Math.abs(panelCloseBounds.y - toastCloseBounds.y) < 1);
             await close.waitFor({ state: 'hidden' });
             assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
-            await page.screenshot({ path: path.resolve(`dist/shadcn-preview/t3-panel-update-${engine}-${reducedMotion}.png`) });
+            await page.screenshot({ path: path.join(screenshotRoot, `t3-panel-update-${engine}-${reducedMotion}.png`) });
             await toastClose.press('Enter');
             await toast.waitFor({ state: 'hidden' });
             await close.waitFor();
@@ -575,4 +578,7 @@ for (const engine of ['chromium', 'webkit']) {
         }
         console.log(`PASS: ${engine} compact panel, isolated themes, live preferences, closed-panel update dot, Refresh navigation, focus, short viewport and reduced motion.`);
     } finally { await browser.close(); }
+}
+} finally {
+    fs.rmSync(screenshotRoot, {recursive:true,force:true});
 }

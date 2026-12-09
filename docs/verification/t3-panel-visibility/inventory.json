@@ -1,0 +1,17 @@
+{
+  "largeFiles": [
+    {
+      "path": "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
+      "bytes": 191741200
+    }
+  ],
+  "folderLogicalBytes": {
+    "dist": 411176769,
+    ".cache/build": 21492850,
+    "node_modules": 330819365
+  },
+  "t3": {
+    "version": "0.1.14",
+    "build": "0.1.14"
+  }
+}

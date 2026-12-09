@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { buildCodexPayload } from '../bin/lib/codex.js';
 import { attachWindowReading, desktopSurface } from '../bin/t3-launcher.js';
 
-function fixture(root, html, entry, excluded) {
+function fixture(root, html, entry, excluded, nativeEngine = false) {
     const { app, BrowserWindow, protocol } = require('electron');
     const assert = require('node:assert/strict');
     const path = require('node:path');
@@ -25,7 +25,8 @@ function fixture(root, html, entry, excluded) {
         } }));
         const preload = path.join(root, 'preload.cjs');
         require('node:fs').writeFileSync(preload, "const {contextBridge}=require('electron');for(const key of ['electronNative','nativeStorage','agent'])contextBridge.exposeInMainWorld(key, {});");
-        const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, preload } });
+        const window = new BrowserWindow({ show: nativeEngine, width: 900, height: 800, webPreferences: { sandbox: true, contextIsolation: true, preload } });
+        if (nativeEngine) console.log(JSON.stringify({ electron: process.versions.electron, chromium: process.versions.chrome }));
         const evaluate = source => window.webContents.executeJavaScript(source, true);
         await window.loadURL(entry);
         const check = async () => {
@@ -43,6 +44,36 @@ function fixture(root, html, entry, excluded) {
             throw Error('The shared reading panel did not open.');
         };
         await check();
+        // A background/occluded native window can stop the animation timeline.
+        // Hold the first frame: the settings must remain readable and dismissible.
+        await evaluate(`(() => {
+            const root = document.querySelector('.artl-widget-container div').shadowRoot;
+            const panel = root.querySelector('[role=dialog]');
+            for (const animation of panel.getAnimations()) {
+                animation.pause();
+                animation.currentTime = 0;
+            }
+        })()`);
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.artl-widget-container div').shadowRoot.querySelector('[role=dialog]')).opacity"), '1', 'panel remains readable when the native animation timeline stops');
+        for (let opening = 0; opening < (nativeEngine ? 32 : 8); opening++) {
+            await pause(300);
+            const shadow = "document.querySelector('.artl-widget-container div').shadowRoot";
+            const presentation = await evaluate(`(() => {const p=${shadow}.querySelector('[role=dialog]');return p && {state:p.dataset.state,opacity:getComputedStyle(p).opacity};})()`);
+            assert.deepEqual(presentation, {state:'open',opacity:'1'}, 'each native panel opening remains readable');
+            if (nativeEngine) {
+                const bounds = await evaluate(`(() => {const r=${shadow}.querySelector('[role=dialog]').getBoundingClientRect();return {x:Math.round(r.x+8),y:Math.round(r.y+r.height/2),width:4,height:4};})()`);
+                const pixels = (await window.webContents.capturePage(bounds)).toBitmap();
+                let brightness = 0;
+                for (let i = 0; i < pixels.length; i += 4) brightness += pixels[i] + pixels[i+1] + pixels[i+2];
+                assert.ok(brightness / (pixels.length / 4 * 3) > 20, 'the native window paints the panel over the black fixture background');
+            }
+            if (nativeEngine && opening % 8 === 7) window.hide();
+            await evaluate(shadow + ".querySelector('[data-slot=dialog-close]').click()");
+            await pause(250);
+            assert.equal(await evaluate(shadow + ".querySelector('[role=dialog]') === null"), true, 'closed native panel unmounts');
+            if (nativeEngine) window.show();
+            await check();
+        }
         if (scheme === 'https') await evaluate("history.pushState({}, '', '/c/695aa039-e304-4752-b314-6fb5827c3cfc?project=outside-of-project')");
         const shadow = "document.querySelector('.artl-widget-container div').shadowRoot";
         await evaluate(shadow + ".querySelector('[role=switch]').click()");
@@ -96,7 +127,7 @@ async function checkHost(target) {
         const schemes = { t3: 't3code://app/index.html', codex: 'app://-/index.html', opencode: 'oc://renderer/index.html', antigravity: 'https://127.0.0.1:49123/', antigravity: 'https://127.0.0.1:49123/' };
         const entry = schemes[target] || fileBase + '/' + document;
         const denied = target === 'antigravity' ? entry + 'other' : entry.startsWith('file:') ? fileBase + '/other.html' : entry.replace('://', '://other.');
-        const content = html.replace('<textarea ', '<textarea data-codex-composer data-component="composer-editor" data-v4-composer-dock class="sand-chat-input-dock" ')
+        let content = html.replace('<textarea ', '<textarea data-codex-composer data-component="composer-editor" data-v4-composer-dock class="sand-chat-input-dock" ')
             .replace('class="chat-markdown"', 'class="chat-markdown sand-message-prose" data-component="markdown" data-markdown-text-style')
             .replace('<p>', '<p data-slot="user-message-text">')
             .replace('<textarea ', '<textarea data-testid="agent-input-box" ')
@@ -105,10 +136,36 @@ async function checkHost(target) {
         fs.writeFileSync(path.join(root, document), content);
         fs.writeFileSync(path.join(root, 'other.html'), content);
         const main = path.join(root, 'main.cjs');
+        const nativeBundle = target === 't3' && process.env.RASTA_T3_ENGINE_BUNDLE;
+        let executable = require('electron');
+        if (nativeBundle) {
+            assert.equal(process.platform, 'darwin');
+            execFileSync('codesign', ['--verify', '--deep', '--strict', nativeBundle]);
+            const asar = await import('@electron/asar');
+            const archive = path.join(nativeBundle, 'Contents/Resources/app.asar');
+            const css = asar.listPackage(archive).find(file => /(?:main|themeResolver)-[^/]+\.css$/.test(file));
+            assert.ok(css, 'the installed T3 stylesheet must be present');
+            content = '<!doctype html><html class="dark"><head><style>' + asar.extractFile(archive, css.slice(1)) + '</style></head><body style="background:black">' + content.replace('<!doctype html>', '') + '</body></html>';
+            const clone = path.join(root, 'Rasta Native Panel Fixture.app');
+            execFileSync('cp', ['-cR', nativeBundle, clone]);
+            const plist = path.join(clone, 'Contents/Info.plist');
+            execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Set :CFBundleIdentifier dev.rasta.native-panel-fixture', plist]);
+            execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Set :CFBundleDisplayName Rasta Native Panel Fixture', plist]);
+            const source = path.join(root, 'fixture-source');
+            fs.mkdirSync(source);
+            fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({name:'rasta-panel-fixture',version:'1.0.2',main:'main.cjs'}));
+            fs.writeFileSync(path.join(source, 'main.cjs'), `(${fixture})(${JSON.stringify(root)},${JSON.stringify(content)},${JSON.stringify(entry)},${JSON.stringify(denied)},true);`);
+            await asar.createPackage(source, path.join(clone, 'Contents/Resources/app.asar'));
+            execFileSync('codesign', ['--force', '--deep', '--sign', '-', clone], {stdio:'pipe'});
+            execFileSync('codesign', ['--verify', '--deep', '--strict', clone]);
+            const name = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleExecutable', plist], {encoding:'utf8'}).trim();
+            executable = path.join(clone, 'Contents/MacOS', name);
+        }
         fs.writeFileSync(main, `(${fixture})(${JSON.stringify(root)},${JSON.stringify(content)},${JSON.stringify(entry)},${JSON.stringify(denied)});`);
         const env = { ...process.env };
         delete env.ELECTRON_RUN_AS_NODE;
-        processUnderTest = spawn(require('electron'), ['--remote-debugging-pipe', main], { env, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+        processUnderTest = spawn(executable, ['--remote-debugging-pipe', ...(nativeBundle ? [] : [main])], { env, stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'] });
+        processUnderTest.stdout.pipe(process.stdout);
         processUnderTest.stderr.pipe(process.stderr);
         const exit = once(processUnderTest, 'exit');
         const calls = new Set();
@@ -134,4 +191,4 @@ async function checkHost(target) {
     }
 }
 
-for (const target of ['t3', 'codex', 'opencode', 'zcode', 'grokbot', 'antigravity']) await checkHost(target);
+for (const target of process.env.RASTA_T3_ENGINE_BUNDLE ? ['t3'] : ['t3', 'codex', 'opencode', 'zcode', 'grokbot', 'antigravity']) await checkHost(target);

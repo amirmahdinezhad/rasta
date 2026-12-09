@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-09",
+  "status": "source fix verified; owner authorized same-version local installer; packaging pending",
+  "symptom": "Owner video shows the shared Rasta panel almost invisible in T3, both while an agent is active and idle.",
+  "installed": {
+    "rasta": "1.0.2",
+    "t3BundleVersion": "0.1.14",
+    "t3BundleBuild": "0.1.14",
+    "t3AsarVersion": "0.1.14",
+    "t3AsarBuild": "0.1.14",
+    "entry": "apps/desktop/dist-electron/boot.cjs",
+    "electronFramework": "44.10.1",
+    "strictDeepSignatureVerification": "passed",
+    "chromium": "152.0.7977.169"
+  },
+  "observations": [
+    "No T3 process was running during initial inspection. After being asked to open the with-Rasta connection, the owner reports the panel now displays correctly.",
+    "Installed T3 panel and payload SHA-256 match the corresponding workspace files.",
+    "Original test failed before browser setup because it only recognized assets/main-*.css. Installed T3 uses assets/themeResolver-*.css.",
+    "Current browser fixture passes full-opacity panel, nontransparent background and expected foreground in both appearances. This does not reproduce or resolve the reported native failure.",
+    "Temporary 426x518 isolated-world checks passed with vendor CSS loaded before and after payload injection.",
+    "No installed app was launched, closed, replaced or modified; no package, version change or publication."
+  ],
+  "changes": [
+    "ConnectionPanel.tsx: the shared embedded Dialog uses instant presentation for every host; manager dialogs and nested controls retain their existing motion.",
+    "Rebuilt bin/panel/panel.js from current source at unchanged version 1.0.2.",
+    "Native launcher regression freezes entry at its first frame, repeats open/close, and optionally clones the installed T3 engine with isolated fixture ASAR/home. Original vendor bundle and fuses are preserved.",
+    "T3 browser fixture recognizes themeResolver CSS and tests 30 openings in each appearance.",
+    "Shared panel fixture reads current default typography and removes generated screenshots in finally."
+  ],
+  "checks": [
+    {
+      "command": "node test/t3-launcher-electron-smoke.mjs",
+      "result": "before fix: opacity 0 != 1; after fix: passed six hosts, eight cycles each"
+    },
+    {
+      "command": "RASTA_T3_ENGINE_BUNDLE='/Applications/T3 Code (Beta).app' node test/t3-launcher-electron-smoke.mjs",
+      "result": "two consecutive final runs passed; each 32 painted-panel checks plus hidden-window dismissal/return, reload and navigation; no retained fixture app/profile roots"
+    },
+    {
+      "command": "ARTL_PLAYWRIGHT_MODULE=<local module> npm run test:t3-design",
+      "result": "passed light/dark, 30 openings each, existing RTL/typography checks"
+    },
+    {
+      "command": "ARTL_PLAYWRIGHT_MODULE=<local module> npm run test:connection-panel",
+      "result": "passed Chromium/WebKit, normal/reduced motion, focus, preferences, menus and notifications; two cleanup runs passed"
+    },
+    {
+      "command": "npm run build:panel-ui",
+      "result": "passed TypeScript and compiled shared panel"
+    },
+    {
+      "command": "npm --prefix ui/manager run typecheck",
+      "result": "passed"
+    },
+    {
+      "command": "npm run test:language",
+      "result": "2 passed"
+    },
+    {
+      "command": "codesign --verify --deep --strict '/Applications/T3 Code (Beta).app'",
+      "result": "passed after tests"
+    }
+  ],
+  "notVerified": [
+    "Native owner acceptance of the exact future installer through Library/Launch",
+    "Post-install repeated Computer tests on actual T3",
+    "Active-agent run on the installed corrected connection",
+    "Full release/security gates: deferred for authorized same-version local test"
+  ],
+  "preview": {
+    "url": "http://127.0.0.1:5173/panel-preview?host=t3",
+    "simulated": true
+  },
+  "housekeeping": {
+    "removed": [
+      {
+        "path": ".tmp/t3-status-bug/frame-0.jpg",
+        "bytes": 14587
+      },
+      {
+        "path": ".tmp/t3-status-bug/frame-1.jpg",
+        "bytes": 15355
+      },
+      {
+        "path": ".tmp/t3-status-bug/frame-2.jpg",
+        "bytes": 13961
+      },
+      {
+        "path": ".tmp/t3-status-bug/frame-3.jpg",
+        "bytes": 13641
+      },
+      {
+        "path": ".tmp/t3-status-bug/frame-4.jpg",
+        "bytes": 14029
+      },
+      {
+        "path": ".tmp/t3-status-bug/frame-5.jpg",
+        "bytes": 13716
+      },
+      {
+        "path": ".tmp/t3-status-bug/frames.swift",
+        "bytes": 709
+      },
+      {
+        "path": ".tmp/t3-status-bug/isolated.mjs",
+        "bytes": 2383
+      },
+      {
+        "path": ".tmp/t3-status-bug/isolated.png",
+        "bytes": 116046
+      },
+      {
+        "path": ".tmp/t3-status-bug/repro-Dark.png",
+        "bytes": 313942
+      },
+      {
+        "path": ".tmp/t3-status-bug/repro-Light.png",
+        "bytes": 296126
+      }
+    ],
+    "reclaimedLogicalBytes": 814495,
+    "retainedLargeFiles": [
+      {
+        "path": "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework",
+        "bytes": 191741200,
+        "purpose": "Active Electron integration-test dependency. The unversioned framework path resolves to the same file."
+      }
+    ],
+    "generatedFolderBytes": {
+      "dist/release": 152912053,
+      "dist/release-review": 101456647,
+      ".cache/build": 20286551
+    },
+    "remainingReview": "Existing dist/release-review provenance retention audit remains open as already recorded. Current public release bytes and bounded build cache preserved. Owner-supplied video outside the repository preserved."
+  },
+  "ownerObservation": {
+    "date": "2026-12-09",
+    "result": "Owner opened T3 through the requested connection and reports the panel now displays correctly.",
+    "scope": "Observed recovery only; no root cause, source fix or candidate acceptance inferred."
+  },
+  "nativeReproduction": {
+    "date": "2026-12-09",
+    "tool": "Computer / cua_repl native App API",
+    "surface": "T3 Code (Beta), existing draft in product-desk",
+    "steps": [
+      "Selected the existing T3 window.",
+      "Opened Open Rasta panel using its accessibility action; panel was visibly readable.",
+      "Closed it using its own Close control.",
+      "Opened Open Rasta panel again using its accessibility action.",
+      "Captured state and screenshot, then captured a second screenshot without interacting."
+    ],
+    "observed": "The second opening retained Rasta heading, switches, Refresh and Close in the accessibility tree, with Close focused, but the panel was almost invisible in both consecutive screenshots. The outer panel silhouette remained faint.",
+    "scope": "Idle draft; exact native visual symptom reproduced. No active-agent run was started.",
+    "leftOpen": true,
+    "evidence": "Native screenshots and accessibility states in this chat. No duplicate screenshots or recording retained on disk.",
+    "cause": "Not established. Animation/compositing explanations are hypotheses only."
+  },
+  "diagnosis": {
+    "mechanism": "The embedded Dialog fades from opacity zero and Radix Presence delays unmount until CSS animation completion. A suspended native animation timeline can leave the entry invisible or a closed panel retained.",
+    "regression": "Pausing the entry CSS animation at time zero failed before the fix with opacity 0 instead of 1.",
+    "nativeProbe": "Original engine 44.10.1/Chromium 152: a hidden window retained closed dialogs after 1000ms. Removing backdrop blur alone did not prevent that retention.",
+    "limits": "The original native visual failure was reproduced with Computer. No trace of its exact OS occlusion transition was captured; the tests establish the failure mechanism and remove its dependency rather than proving an Electron compositor defect."
+  },
+  "computerRetest": {
+    "native": "Corrected panel opened, closed and reopened visibly in an isolated window using the installed T3 engine and vendor CSS. Further actions were unreliable: Computer returned noWindowsAvailable/elementHasNoFrame or no state change; repeated native click cycles are not claimed.",
+    "preview": "40 open/close cycles through Computer browser controls passed opacity=1, animation=none and complete removal after Close. Both observed screenshots were dark; alternate appearance is covered by the separate browser fixture.",
+    "notAcceptance": "The isolated fixture and simulated preview do not install or accept the candidate in the actual T3 connection."
+  },
+  "accidentalDiagnosticChat": {
+    "result": "A diagnostic console input was routed to the host composer and submitted as a new Widget Panel Animation Diagnostics chat. Owner was informed in this chat. The provider stopped with 403; observed command only listed products. No secret was entered and no chat was deleted."
+  },
+  "skill": {
+    "change": "Extended existing hidden embedded-view guidance: essential visibility/dismissal must survive a suspended timeline; verify pixels and first-frame pause.",
+    "version": "1.0.90",
+    "validation": "Export validator passed matching name, portable references and ZIP byte comparison. Optional quick_validate.py unavailable because its Python lacks yaml.",
+    "export": "dist/skills/crafted-shadcn-ui.zip"
+  }
+}

@@ -12,7 +12,7 @@ const { chromium } = await import(pathToFileURL(process.env.ARTL_PLAYWRIGHT_MODU
 const archive = process.env.ARTL_T3_ASAR || resolveT3App()?.archive;
 if (!archive || !fs.existsSync(archive)) throw new Error('Install T3 Code or provide ARTL_T3_ASAR.');
 const client = 'apps/server/dist/client';
-const css = asar.listPackage(archive).find(name => new RegExp('^/' + client + '/assets/main-[^/]+\\.css$').test(name));
+const css = asar.listPackage(archive).find(name => new RegExp('^/' + client + '/assets/(?:main|themeResolver)-[^/]+\\.css$').test(name));
 assert.ok(css, 'real T3 stylesheet');
 const payload = buildCodexPayload(undefined, { target: 't3' });
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/t3.css"></head><body><main><button id="host">T3 action</button><div class="messages-timeline-scroll"><div data-timeline-row-kind="message" data-message-role="assistant" data-message-id="fixture"><div class="chat-markdown"><p>سلام T3</p></div></div></div><div data-chat-composer-main-surface="true"><div class="composer-tiptap"><div class="ProseMirror" contenteditable="true"><p>سلام</p></div></div><button id="model-picker" class="text-xs"><span data-chat-provider-model-picker-label="true" class="min-w-0 flex-1 overflow-hidden truncate max-w-56">4 Neon High</span></button><div data-chat-composer-top-drawer="true"><button id="pending-option">Choose an option</button></div></div></main><script src="/payload.js"></script></body></html>`;
@@ -25,8 +25,10 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.ARTL_CHROMIUM_EXECUTABLE });
 try {
     for (const theme of ['Light', 'Dark']) {
-        const context = await browser.newContext({ viewport: { width: 760, height: 1000 }, reducedMotion: 'reduce', colorScheme: theme.toLowerCase() });
-        await installReadingBridge(context); const page = await context.newPage();
+        const context = await browser.newContext({ viewport: { width: 760, height: 1000 }, reducedMotion: 'no-preference', colorScheme: theme.toLowerCase() });
+        await installReadingBridge(context);
+        await context.addInitScript(() => { window.rastaNative.saveReading = async () => ({}); });
+        const page = await context.newPage();
         await page.goto(`http://127.0.0.1:${server.address().port}/baseline`);
         const modelTypography = await page.locator('[data-chat-provider-model-picker-label]').evaluate(el => {
             const style = getComputedStyle(el);
@@ -34,6 +36,25 @@ try {
         });
         const errors = []; page.on('pageerror', error => errors.push(error.message));
         await page.goto(`http://127.0.0.1:${server.address().port}`);
+        for (let opening = 0; opening < 30; opening++) {
+            await page.getByRole('button', { name: 'Open Rasta panel' }).click();
+            const dialog = page.getByRole('dialog', { name: 'Rasta', exact: true });
+            await dialog.waitFor();
+            await page.waitForFunction(() => {
+                const panel = document.querySelector('.artl-widget-container div')?.shadowRoot?.querySelector('[data-rasta-panel]');
+                return panel && !panel.getAnimations().some(animation => animation.playState === 'running');
+            });
+            const presentation = await dialog.evaluate(el => {
+                const style = getComputedStyle(el);
+                return { opacity: style.opacity, background: style.backgroundColor, color: style.color };
+            });
+            assert.equal(presentation.opacity, '1', 'T3 panel remains fully visible after entry');
+            assert.notEqual(presentation.background, 'rgba(0, 0, 0, 0)', 'T3 panel has a visible background');
+            assert.equal(presentation.color, theme === 'Dark' ? 'rgb(242, 242, 242)' : 'rgb(36, 36, 36)',
+                'T3 panel keeps readable foreground colors in the selected appearance');
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            await dialog.waitFor({state:'hidden'});
+        }
         await page.locator('[data-message-id="fixture"]').evaluate(row => {
             const english = document.createElement('p');
             english.id = 'english-reply'; english.textContent = 'An English assistant reply.';
@@ -61,7 +82,7 @@ try {
         await setReading(page, { isRTL: true });
         assert.equal(await page.locator('.ProseMirror p').getAttribute('dir'), 'rtl');
         assert.equal(await page.locator('.artl-widget-panel,.artl-version,.artl-accent-swatch,#artl-font-add').count(), 0);
-        assert.equal(await page.locator('.artl-widget-trigger').isVisible(), false);
+        assert.equal(await page.locator('.artl-widget-trigger').isVisible(), true);
         for (const fs of ['14', '16', '18']) {
             await setReading(page, { fs, forceRTL: true }); await page.reload();
             await page.waitForFunction(fs => getComputedStyle(document.querySelector('.chat-markdown p')).fontSize === fs + 'px', fs);
@@ -129,5 +150,5 @@ try {
     await page.getByRole('button', { name: 'Font', exact: true }).getByText('Vazir', { exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('.chat-markdown p').evaluate(el => getComputedStyle(el).fontFamily), /RastaUser_/);
     await context.close();
-    console.log('PASS: real T3 CSS, original model-label sizes at all reading sizes, mixed-language replies, RTL composer, code isolation, preferences and live custom glyphs during a pending settings read.');
+    console.log('PASS: real T3 CSS, visible shared panel in both appearances, original model-label sizes at all reading sizes, mixed-language replies, RTL composer, code isolation, preferences and live custom glyphs during a pending settings read.');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

@@ -1,0 +1,115 @@
+{
+  "removed": [
+    {
+      "path": ".tmp/t3-panel-fix/Native Panel Fixture.app",
+      "logicalBytes": 332322762
+    },
+    {
+      "path": ".tmp/t3-panel-fix/Rasta Panel Test.app",
+      "logicalBytes": 39636
+    },
+    {
+      "path": ".tmp/t3-panel-fix/native-home",
+      "logicalBytes": 7898886
+    },
+    {
+      "path": ".tmp/t3-panel-fix/runtime-home",
+      "logicalBytes": 0
+    },
+    {
+      "path": ".tmp/t3-panel-fix/runtime-source",
+      "logicalBytes": 593247
+    },
+    {
+      "path": ".tmp/t3-panel-fix/launcher-before.mjs",
+      "logicalBytes": 10291
+    },
+    {
+      "path": ".tmp/t3-panel-fix/t3-design-before.mjs",
+      "logicalBytes": 11284
+    },
+    {
+      "path": "dist/shadcn-preview/connection-panel-chromium-no-preference.png",
+      "logicalBytes": 68833
+    },
+    {
+      "path": "dist/shadcn-preview/connection-panel-chromium-reduce.png",
+      "logicalBytes": 68938
+    },
+    {
+      "path": "dist/shadcn-preview/connection-panel-webkit-no-preference.png",
+      "logicalBytes": 84131
+    },
+    {
+      "path": "dist/shadcn-preview/connection-panel-webkit-reduce.png",
+      "logicalBytes": 84154
+    },
+    {
+      "path": "dist/shadcn-preview/t3-panel-update-chromium-no-preference.png",
+      "logicalBytes": 20805
+    },
+    {
+      "path": "dist/shadcn-preview/t3-panel-update-chromium-reduce.png",
+      "logicalBytes": 20805
+    },
+    {
+      "path": "dist/shadcn-preview/t3-panel-update-webkit-no-preference.png",
+      "logicalBytes": 29347
+    },
+    {
+      "path": "dist/shadcn-preview/t3-panel-update-webkit-reduce.png",
+      "logicalBytes": 29347
+    },
+    {
+      "path": "/Users/amir/Library/Logs/DiagnosticReports/electron-main-2026-12-09-204833.ips",
+      "logicalBytes": 8188
+    },
+    {
+      "path": "/Users/amir/Library/Logs/DiagnosticReports/T3 Code (Beta)-2026-12-09-204855.ips",
+      "logicalBytes": 49867
+    },
+    {
+      "path": "/Users/amir/Library/Logs/DiagnosticReports/T3 Code (Beta)-2026-12-09-204905.ips",
+      "logicalBytes": 49480
+    },
+    {
+      "path": "/Users/amir/Library/Logs/DiagnosticReports/T3 Code (Beta)-2026-12-09-211009.ips",
+      "logicalBytes": 8717
+    },
+    {
+      "path": ".tmp/t3-panel-fix/runtime-probe.cjs",
+      "logicalBytes": 166
+    },
+    {
+      "path": ".tmp/t3-panel-fix/native-interactive.mjs",
+      "logicalBytes": 4731
+    },
+    {
+      "path": ".tmp/t3-panel-fix/panel-baseline.js",
+      "logicalBytes": 629818
+    },
+    {
+      "path": ".tmp/t3-panel-fix/native-repeat.mjs",
+      "logicalBytes": 4519
+    },
+    {
+      "path": ".tmp/t3-panel-fix/native-hidden.mjs",
+      "logicalBytes": 4651
+    },
+    {
+      "path": ".tmp/t3-panel-fix/isolated-repeat.mjs",
+      "logicalBytes": 2414
+    },
+    {
+      "path": ".tmp/t3-panel-fix/electron-main.c",
+      "logicalBytes": 397
+    },
+    {
+      "path": ".tmp/t3-panel-fix/electron-main",
+      "logicalBytes": 33568
+    }
+  ],
+  "reclaimedLogicalBytes": 342078982,
+  "physicalNote": "APFS clones and concurrent activity prevent attributing physical free-space changes.",
+  "preserved": "Owner video, original installed apps and connection data, other chats current candidates, public release and bounded build cache. Telegram Updater diagnostic was unrelated and preserved."
+}
