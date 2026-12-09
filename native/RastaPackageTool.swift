@@ -287,13 +287,16 @@ private func launchHost(support: String, observe: Bool = CommandLine.arguments.c
     guard connectionLauncherIdentity == "dev.rasta.\(connection.target).launcher",
           runtime.resolvingSymlinksInPath().deletingLastPathComponent().path == runtimeParent.resolvingSymlinksInPath().path
     else { throw CocoaError(.fileReadCorruptFile) }
+    let dockApplication: NSApplication?
     if connection.target == "codex",
        let url = Bundle.main.url(forResource: "HostDock", withExtension: "png"),
        let image = NSImage(contentsOf: url) {
-        NSApplication.shared.setActivationPolicy(.regular)
-        NSApplication.shared.finishLaunching()
-        NSApplication.shared.applicationIconImage = image
-    }
+        let application = NSApplication.shared
+        application.setActivationPolicy(.regular)
+        application.finishLaunching()
+        application.applicationIconImage = image
+        dockApplication = application
+    } else { dockApplication = nil }
     let process = Process()
     process.executableURL = runtime.appendingPathComponent("node")
     let entry = connection.target == "claude" ? "claude-launcher.js" : "t3-launcher.js"
@@ -309,7 +312,17 @@ private func launchHost(support: String, observe: Bool = CommandLine.arguments.c
     process.standardOutput = FileHandle.nullDevice
     process.standardError = output
     try process.run()
-    let diagnostic = output.fileHandleForReading.readDataToEndOfFile()
+    var diagnostic = Data()
+    if let application = dockApplication {
+        let reader = DispatchQueue(label: "dev.rasta.launcher.diagnostics")
+        reader.async { diagnostic = output.fileHandleForReading.readDataToEndOfFile() }
+        while process.isRunning {
+            if let event = application.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.1), inMode: .default, dequeue: true) {
+                application.sendEvent(event)
+            }
+        }
+        reader.sync {}
+    } else { diagnostic = output.fileHandleForReading.readDataToEndOfFile() }
     process.waitUntilExit()
     if process.terminationStatus != 0 {
         let message = String(decoding: diagnostic.prefix(1024), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

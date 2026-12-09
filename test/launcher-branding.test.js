@@ -14,6 +14,55 @@ import { launcherName, launcherIcon, launcherDockIcon, t3LauncherReceipt, remove
 
 const mac = process.platform === 'darwin';
 
+test('Codex launcher services AppKit events while its host is running', { skip: !mac }, async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-dock-loop-'));
+    const parent = path.join(os.homedir(), 'Library/Application Support/Rasta/ui-runtimes');
+    fs.mkdirSync(parent, { recursive: true });
+    const runtime = fs.mkdtempSync(path.join(parent, '.dock-loop-test-'));
+    let child;
+    t.after(async () => {
+        if (child && child.exitCode === null) {
+            process.kill(-child.pid, 'SIGTERM');
+            await new Promise(resolve => child.once('exit', resolve));
+        }
+        fs.rmSync(runtime, { recursive: true, force: true });
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+    const marker = path.join(root, 'event-loop');
+    const source = fs.readFileSync('native/RastaPackageTool.swift', 'utf8');
+    const point = '    process.standardError = output\n    try process.run()';
+    assert.ok(source.includes(point));
+    // Observe the native run loop without adding a test hook to the shipped helper.
+    const timer = `    Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { _ in try! Data("event-loop".utf8).write(to: URL(fileURLWithPath: ${JSON.stringify(marker)})) }\n`;
+    const instrumented = path.join(root, 'main.swift');
+    fs.writeFileSync(instrumented, source.replace(point, '    process.standardError = output\n' + timer + '    try process.run()'));
+    const app = path.join(root, 'Dock Loop Test.app');
+    const contents = path.join(app, 'Contents');
+    const executable = path.join(contents, 'MacOS/Test');
+    fs.mkdirSync(path.dirname(executable), { recursive: true });
+    fs.mkdirSync(path.join(contents, 'Resources'));
+    execFileSync('/usr/bin/xcrun', ['swiftc', '-swift-version', '5', '-O', instrumented,
+        path.resolve('native/ClaudeAutoConnect.swift'), '-o', executable], { stdio: 'pipe' });
+    plist(path.join(contents, 'Info.plist'), {
+        CFBundleIdentifier: 'dev.rasta.test.dock-loop', RastaLauncherIdentifier: 'dev.rasta.codex.launcher',
+        CFBundleExecutable: 'Test', CFBundlePackageType: 'APPL', LSUIElement: true,
+    });
+    execFileSync('/usr/bin/sips', ['-s', 'format', 'png',
+        '/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/GenericApplicationIcon.icns',
+        '--out', path.join(contents, 'Resources/HostDock.png')], { stdio: 'pipe' });
+    fs.writeFileSync(path.join(contents, 'Resources/connection.json'), JSON.stringify({ target: 'codex', app: '/unused-marker.app', runtime }));
+    fs.writeFileSync(path.join(runtime, 'node'), '#!/bin/sh\nexec /bin/sleep 8\n', { mode: 0o755 });
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--identifier', 'dev.rasta.codex.launcher', app], { stdio: 'pipe' });
+    child = childProcess.spawn(executable, [], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let diagnostic = '';
+    child.stderr.on('data', bytes => { diagnostic += bytes.toString(); });
+    for (let attempt = 0; attempt < 20 && !fs.existsSync(marker) && child.exitCode === null; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(child.exitCode, null, diagnostic);
+    assert.equal(fs.existsSync(marker), true, 'AppKit events must be processed before the host exits.');
+});
+
 test('legacy paired test launchers require their own valid signature before dispatch', { skip: !mac }, t => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-dock-dispatch-'));
     const parent = path.join(os.homedir(), 'Library/Application Support/Rasta T3/ui-runtimes');
