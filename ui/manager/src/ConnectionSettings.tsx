@@ -150,7 +150,6 @@ export function ConnectionSettings({
   const simulated = Boolean(window.rastaPreviewControl);
   const readyLauncher = ready ? current?.launcherName : undefined;
   const installedLauncher = app.launcherName || (complete && !restoring ? current?.launcherName : undefined);
-  const launcherPurpose = "The launcher applies your reading settings on this Mac and preserves the original app’s publisher signature.";
   const usesKeychain = ["t3", "zcode"].includes(app.id);
   const headings: Record<string, string> = {
     queued: "Removal queued",
@@ -295,10 +294,9 @@ export function ConnectionSettings({
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               {ready
-                ? readyLauncher ? <>
-                    {simulated ? "In this simulation, Launch adds " : "Save your work first. Launch closes the app, then adds "}
-                    <strong className="font-medium text-foreground">{readyLauncher}</strong> beside your original app and opens it. {launcherPurpose}
-                  </> : simulated
+                ? readyLauncher
+                  ? `${simulated ? "In this simulation, Launch" : "Save your work. Launch"} reopens ${app.name} through the (with Rasta) launcher with reading controls enabled. The app keeps its usual name, icon and publisher signature.`
+                  : simulated
                   ? `Simulation: choose Simulate Launch to finish the demo installation. Your installed apps are not changed.`
                   : app.id === "claude"
                     ? "Choose Launch Claude to install the connection. If access is needed, approve it here before Claude opens. Your reading settings are kept."
@@ -337,7 +335,7 @@ export function ConnectionSettings({
                             ? "A connection update is included with this Rasta app. Choose Update Claude connection. Rasta keeps your reading settings and guides you if macOS needs a new approval."
                             : (app.installed && !isWorking) || (complete && (app.installed || installedLauncher))
                             ? installedLauncher ? <>
-                                To use right-to-left text and reading fonts, open <strong className="font-medium text-foreground">{installedLauncher}</strong> beside your original app. {launcherPurpose} You can remove the connection in Library.
+                                Open <strong className="font-medium text-foreground">{installedLauncher}</strong> each time you want Rasta’s reading controls. It starts the original app, so you’ll see its usual name and icon while its publisher signature stays intact.
                               </> : app.id === "claude" ? "Open Claude from its usual icon. Rasta connects in the background. Use Reading to change your settings." : "Open the Reading tab to change your font, text size and reading direction."
                             : launchCheck
                               ? `Checking that ${app.name} still matches the prepared installation.`
