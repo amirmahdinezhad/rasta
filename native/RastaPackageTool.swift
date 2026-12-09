@@ -290,6 +290,7 @@ private func launchHost(support: String, observe: Bool = CommandLine.arguments.c
     if connection.target == "codex",
        let url = Bundle.main.url(forResource: "HostDock", withExtension: "png"),
        let image = NSImage(contentsOf: url) {
+        NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.finishLaunching()
         NSApplication.shared.applicationIconImage = image
     }
