@@ -6,6 +6,7 @@ export { readingDefaults };
 (() => {
     const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const preview = new URLSearchParams(location.search).get('preview');
+    const launchPreview = preview === 'first-launch-t3' ? 't3' : preview === 'first-launch-codex' ? 'codex' : null;
     const installationProgress = preview === 'installation-progress';
     const claudeSetup = ['claude-setup', 'claude-developer', 'claude-upgrade', 'claude-connecting'].includes(preview);
     const claudeRecovery = preview === 'claude-recovery';
@@ -50,9 +51,17 @@ export { readingDefaults };
     let state; try { state = JSON.parse(sessionStorage.getItem(storageKey)) || initial(); } catch { state = initial(); }
     // A reloaded preview cannot keep a timer-driven operation in progress.
     for (const app of state.apps) { if (app.operation && !['complete', 'failed', 'cancelled'].includes(app.operation.phase)) delete app.operation; if (app.download?.phase !== 'failed') delete app.download; }
+    if (launchPreview) {
+        state = initial();
+        const app = state.apps.find(item => item.id === launchPreview);
+        app.installed = false;
+        app.version = null;
+        app.operation = { id: crypto.randomUUID(), phase: 'ready-to-install', progress: 1, action: 'install',
+            startedAt: Date.now(), launcherName: (app.id === 't3' ? 'T3 Code (Beta)' : 'ChatGPT') + ' (with Rasta)' };
+    }
     if (state.removal?.phase === 'removing') delete state.removal;
     if (['downloading', 'verifying', 'installing'].includes(state.coreUpdate?.phase)) delete state.coreUpdate;
-    const save = () => { try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch {} };
+    const save = () => { try { if (!launchPreview) sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch {} };
     const readingKey = id => 'rasta-preview-reading-' + id;
     const previewReading = id => ({ ...readingDefaults, ...JSON.parse(localStorage.getItem(readingKey(id)) || '{}') });
     for (const [id, preferences] of Object.entries(state.preferences)) preferences.reading = previewReading(id);
@@ -73,6 +82,7 @@ export { readingDefaults };
         if (request.action === 'status') {
             if (previewLoading && firstStatus) await delay(3000);
             if (firstStatus && claudeSetup) setTimeout(() => window.rastaOpenConnection?.('claude'), 250);
+            if (firstStatus && launchPreview) setTimeout(() => window.rastaOpenConnection?.(launchPreview, 'connection'), 250);
             firstStatus = false;
             return copy(state);
         }
@@ -213,7 +223,10 @@ export { readingDefaults };
                     operation.preparationStep = step;
                     await delay(installationProgress ? 5000 : 650);
                 }
-                if (app.operation === operation) Object.assign(operation, { phase: 'ready-to-install', progress: 1 });
+                if (app.operation === operation) {
+                    if (['t3', 'codex'].includes(app.id)) operation.launcherName = app.name + ' (with Rasta)';
+                    Object.assign(operation, { phase: 'ready-to-install', progress: 1 });
+                }
             })();
             return { id: operation.id, inline: true };
         }
@@ -222,7 +235,7 @@ export { readingDefaults };
             if (app.operation?.id !== request.job || app.operation.phase !== 'ready-to-install') throw Error('Prepare the simulated Rasta installation first.');
             const operation = app.operation;
             const phases = ['quitting', 'waiting-for-quit', 'installing', 'reopening'];
-            if (['t3', 'zcode'].includes(app.id)) phases.unshift('authorizing-keychain');
+            if (['t3', 'zcode'].includes(app.id) && !operation.launcherName) phases.unshift('authorizing-keychain');
             for (const phase of phases) {
                 if (app.operation !== operation || operation.phase === 'cancelled') return {};
                 operation.phase = phase;
@@ -230,6 +243,7 @@ export { readingDefaults };
             }
             if (app.operation !== operation || operation.phase === 'cancelled') return {};
             app.installed = true; app.version = '1.1.37'; delete app.recovery;
+            if (operation.launcherName) app.launcherName = operation.launcherName;
             if (localTest) app.localTestBuildAvailable = false;
             app.operation.phase = 'complete';
             if (claudeSetup && app.id === 'claude') { app.startup = { phase: 'needs-action', code: 'claude-accessibility-required', at: Date.now() }; if (localTest || preview === 'claude-upgrade') app.localTestBuildAvailable = false; }
@@ -241,6 +255,7 @@ export { readingDefaults };
             app.operation = { id: crypto.randomUUID(), action: 'restore', phase: phases[0], progress: 1, startedAt: Date.now() };
             for (const phase of phases) { app.operation.phase = phase; await delay(600); }
             app.installed = false; app.version = null;
+            delete app.launcherName;
             delete app.cachedVersion; delete app.download;
             if (localTest) app.localTestBuildAvailable = true;
             app.operation = { ...app.operation, phase: 'complete', restored: true }; localStorage.removeItem(readingKey(app.id)); state.preferences[app.id] = initial().preferences[app.id]; save(); return { id: app.operation.id };

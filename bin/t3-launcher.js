@@ -228,7 +228,10 @@ async function main(app) {
     try { verifyOfficialBundle(bundle); }
     catch { throw Error('The publisher signature could not be verified. Prepare the connection again in Rasta Library.'); }
     if (isCodexRunning(bundle)) throw Error(`${name} is already running. Quit it, then open ${name} with Rasta again.`);
-    if (!hostCompatibility(bundle).compatible) {
+    const compatibility = hostCompatibility(bundle, { launcherTarget: target });
+    if (!compatibility.compatible) {
+        if (target === 't3' || target === 'codex')
+            throw Error(`${name} needs a compatible Rasta connection. Open Rasta Library and check for updates.`);
         execFileSync('/usr/bin/open', [bundle.app]);
         throw Error(`${name} opened normally. This version needs a compatible Rasta connection.`);
     }

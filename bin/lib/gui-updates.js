@@ -76,7 +76,7 @@ export async function checkGUIUpdates(config, { fetcher, osVersion = execFileSyn
     const inspectCompatibility = () => releaseConfig.launcherOnly && releaseConfig.launcherTarget !== targetId()
         ? { compatible: false, status: 'unavailable', code: 'rasta-update-required', message: 'A standalone Rasta launcher is unavailable for this app.' }
         : readerCompatibility(bundle, releaseConfig, policy)
-            || hostCompatibility(bundle, { testedVersions: releaseConfig.supportedAppVersions, blockedVersions: [...(releaseConfig.blockedAppVersions || []), ...(policy?.blockedAppVersions || [])] });
+            || hostCompatibility(bundle, { testedVersions: releaseConfig.supportedAppVersions, blockedVersions: [...(releaseConfig.blockedAppVersions || []), ...(policy?.blockedAppVersions || [])], launcherTarget: releaseConfig.launcherTarget });
     let compatibility = inspectCompatibility();
     const useNetwork = !config.setupInstall;
     if (useNetwork && releaseConfig?.feedUrl && releaseConfig.publicKey) {
@@ -124,7 +124,7 @@ export function prepareGUIStage(request, { onStep } = {}) {
     if (release.launcherOnly && release.launcherTarget !== targetId())
         throw connectionError('rasta-update-required', 'A standalone Rasta launcher is unavailable for this app.');
     const compatibility = readerCompatibility(bundle, release)
-        || hostCompatibility(request.official || bundle, { testedVersions: release.supportedAppVersions, blockedVersions: release.blockedAppVersions });
+        || hostCompatibility(request.official || bundle, { testedVersions: release.supportedAppVersions, blockedVersions: release.blockedAppVersions, launcherTarget: release.launcherTarget });
     if (!compatibility.compatible) throw connectionError(compatibility.code || 'rasta-update-required', compatibility.message);
     if (release.launcherTarget === targetId() || (bundle.target === 't3' && release.t3Launcher) || t3LauncherReceipt(bundle)) {
         if (request.official) throw Error('Update the official application with its own updater before preparing its launcher.');
@@ -264,9 +264,10 @@ export async function runGUIJob(job, overrides = {}) {
         checkCancellation();
         const running = overrides.running || isCodexRunning;
         const codex = targetId() === 'codex';
+        const launcherName = stage?.launcher && ['codex', 't3'].includes(targetId()) ? path.basename(stage.launcher, '.app') : undefined;
         let manualQuit = false;
         if (interactive && action !== 'restore') {
-            publish({ phase: 'ready-to-install', progress: 1, targetVersion: bundle.version, agentVersion: next.agentVersion });
+            publish({ phase: 'ready-to-install', progress: 1, targetVersion: bundle.version, agentVersion: next.agentVersion, launcherName });
             const approval = path.join(job.folder, 'install-request.json');
             while (readJSON(approval)?.id !== job.id) { checkCancellation(); await delay(150, undefined, { signal: controller.signal }); }
             checkCancellation(); publish({ phase: 'checking', progress: 1 });
@@ -346,6 +347,15 @@ export async function runGUIJob(job, overrides = {}) {
             fs.rmSync(paths.ready, { force: true });
             const launchedAt = Date.now();
             if (stage?.managerConnection && !overrides.open) execFileSync('/usr/bin/open', ['-a', stage.launcher, 'rasta://connection/claude?connect=1'], { stdio: 'pipe' });
+            else if (launcherName) {
+                const installed = t3LauncherReceipt(bundle);
+                if (installed?.launcher !== stage.launcher || installed.runtime !== next.runtime || installed.agentVersion !== next.agentVersion)
+                    throw Error('The installed launcher changed. Prepare the connection again in Rasta Library.');
+                // A previous launcher can still be exiting after its host quits.
+                // Start the exact committed bundle, even during that overlap.
+                if (overrides.open) await overrides.open(installed.launcher);
+                else execFileSync('/usr/bin/open', ['-n', '-a', installed.launcher], { stdio: 'pipe' });
+            }
             else await (overrides.open || (app => execFileSync('/usr/bin/open', [app], { stdio: 'pipe' })))(stage?.managerConnection ? 'rasta://connection/claude?connect=1' : stage?.launcher || bundle.app);
             if (overrides.confirmReady) await overrides.confirmReady(bundle, next.agentVersion);
             else {
@@ -364,7 +374,8 @@ export async function runGUIJob(job, overrides = {}) {
             }
         }
         if (action === 'restore') { (overrides.removeData || removeGUIData)({ jobId: job.id }); uninstalled = true; }
-        publish({ phase: 'complete', progress: 1, uninstall: uninstalled, targetVersion: official?.version || bundle.version, agentVersion: next.agentVersion, restored: action === 'restore', autoPromptError });
+        publish({ phase: 'complete', progress: 1, uninstall: uninstalled, targetVersion: official?.version || bundle.version, agentVersion: next.agentVersion, restored: action === 'restore', autoPromptError,
+            ...(relaunch && launcherName && { launcherName }) });
         scheduleSupportCleanup(migration, next.agentVersion);
         if (relaunch && !autoPromptError) cleanupPaths = migration ? guiPaths(migration.to) : paths;
         return 'complete';

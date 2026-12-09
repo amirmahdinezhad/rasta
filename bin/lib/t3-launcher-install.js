@@ -191,12 +191,14 @@ export function stageT3Launcher(bundle, config) {
         fs.writeFileSync(receiptPath(stagedApp), JSON.stringify(external
             ? { schema: 2, target: 'claude', externalReceipt: true } : connection));
         const plist = path.join(contents, 'Info.plist');
+        // A shared host bundle ID did not merge Dock tiles in native testing.
+        // Keep launch routing independent from the publisher's application.
         fs.writeFileSync(plist, JSON.stringify({ CFBundleIdentifier: identifier(bundle), CFBundleExecutable: name,
             CFBundleName: name, CFBundleDisplayName: name, CFBundlePackageType: 'APPL',
             CFBundleShortVersionString: config.agentVersion, CFBundleVersion: config.agentVersion, CFBundleIconFile: 'Host.icns',
             LSMinimumSystemVersion: '13.5', LSUIElement: true }));
         run('/usr/bin/plutil', ['-convert', 'xml1', plist]);
-        run('/usr/bin/codesign', ['--force', '--sign', '-', '--options', 'runtime', stagedApp]);
+        run('/usr/bin/codesign', ['--force', '--sign', '-', '--identifier', identifier(bundle), '--options', 'runtime', stagedApp]);
         verifyLauncher(stagedApp, bundle);
         return { staging, stagedApp, launcher, bundle, restore, externalReceipt: external, liveAttach: idOf(bundle) === 'claude' && !restore,
             officialHash: fingerprint(official), installedHash: fingerprint(bundle) };

@@ -6,7 +6,7 @@ import * as asar from '@electron/asar';
 import { targets } from '../../bin/lib/targets.js';
 import { dictionaryDigest } from '../../bin/lib/codex-native.js';
 
-export async function nativeFixture(dir, version = '26.1013.40934', signed = true, target = 'codex') {
+export async function nativeFixture(dir, version = '26.1013.40934', signed = true, target = 'codex', { splitRenderer = false } = {}) {
     const desktop = ['claude', 'opencode', 'zcode'].includes(target);
     const esm = ['opencode', 'zcode'].includes(target);
     const currentOpenCode = target === 'opencode' && version === '2.2.7';
@@ -42,8 +42,17 @@ export async function nativeFixture(dir, version = '26.1013.40934', signed = tru
             : 'const preload = "../preload/index.cjs"; const prefs = { contextIsolation: !0, nodeIntegration: !1 }; win.loadFile(`../renderer/${name}.html`);');
     }
     const archive = path.join(app, 'Contents/Resources/app.asar'); fs.mkdirSync(path.dirname(archive), { recursive: true });
+    const rendererArchive = path.join(path.dirname(archive), 'webview.asar');
+    if (splitRenderer) {
+        if (target !== 'codex') throw Error('The split renderer fixture is Codex-only.');
+        const rendererSource = path.join(dir, 'renderer-source');
+        fs.mkdirSync(rendererSource);
+        fs.renameSync(path.join(source, 'webview'), path.join(rendererSource, 'webview'));
+        await asar.createPackage(rendererSource, rendererArchive);
+    }
     await asar.createPackage(source, archive);
     const dictionary = { 'Resources/app.asar': { algorithm: 'SHA256', hash: createHash('sha256').update(asar.getRawHeader(archive).headerString).digest('hex') } };
+    if (splitRenderer) dictionary['Resources/webview.asar'] = { algorithm: 'SHA256', hash: createHash('sha256').update(asar.getRawHeader(rendererArchive).headerString).digest('hex') };
     const executable = path.join(app, 'Contents/MacOS/Codex'); fs.mkdirSync(path.dirname(executable), { recursive: true });
     const plist = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); execFileSync('/usr/bin/plutil', ['-convert', 'xml1', file]); };
     plist(path.join(app, 'Contents/Info.plist'), { CFBundleShortVersionString: version, CFBundleVersion: t3 || antigravity || desktop ? version : '20770', CFBundleExecutable: 'Codex', CFBundleIdentifier: desktop ? targets[target].bundleId : antigravity ? 'com.google.antigravity' : 'dev.rasta.fixture', CFBundlePackageType: 'APPL', ElectronAsarIntegrity: dictionary });

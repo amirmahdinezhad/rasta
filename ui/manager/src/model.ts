@@ -3,6 +3,7 @@ import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "@neaticons/react";
 import { installationIssue } from "./copy";
 export type Phase = {
+  launcherName?: string;
   startedAt?: number;
   id?: string;
   phase: string;
@@ -19,6 +20,7 @@ export type Phase = {
   checkedVersion?: string;
 };
 export type Connection = {
+  launcherName?: string;
   requestStartedAt?: number;
   id: string;
   name: string;

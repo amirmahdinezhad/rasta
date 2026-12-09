@@ -7,11 +7,45 @@ import childProcess, { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { createHash } from 'node:crypto';
 import { nativeFixture } from './helpers/native-fixture.js';
+import { buildNative } from '../tools/shared-build.mjs';
 import { resolveT3App } from '../bin/lib/t3.js';
 import { targets } from '../bin/lib/targets.js';
 import { launcherName, launcherIcon, t3LauncherReceipt, removeT3Launcher, stageT3Launcher, commitT3Launcher } from '../bin/lib/t3-launcher-install.js';
 
 const mac = process.platform === 'darwin';
+
+test('legacy paired test launchers require their own valid signature before dispatch', { skip: !mac }, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-dock-dispatch-'));
+    const parent = path.join(os.homedir(), 'Library/Application Support/Rasta T3/ui-runtimes');
+    fs.mkdirSync(parent, { recursive: true });
+    const runtime = fs.mkdtempSync(path.join(parent, '.dock-dispatch-test-'));
+    t.after(() => {
+        fs.rmSync(runtime, { recursive: true, force: true });
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+    const app = path.join(root, 'Paired.app'), executable = path.join(app, 'Contents/MacOS/Launcher');
+    fs.mkdirSync(path.dirname(executable), { recursive: true });
+    fs.mkdirSync(path.join(app, 'Contents/Resources'));
+    buildNative('RastaPackageTool.swift', executable, process.arch);
+    // The stub completes without starting a real host or accessing account data.
+    fs.copyFileSync('/usr/bin/true', path.join(runtime, 'node'));
+    fs.writeFileSync(path.join(app, 'Contents/Resources/connection.json'), JSON.stringify({
+        target: 't3', app: path.join(root, 'Unused Host.app'), runtime,
+    }));
+    const info = path.join(app, 'Contents/Info.plist');
+    const metadata = { CFBundleIdentifier: 'dev.rasta.test.paired-host', RastaLauncherIdentifier: 'dev.rasta.t3.launcher',
+        CFBundleExecutable: 'Launcher', CFBundlePackageType: 'APPL', LSUIElement: true };
+    const sign = () => execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--identifier', 'dev.rasta.t3.launcher', app], { stdio: 'pipe' });
+    const run = () => childProcess.spawnSync(executable, ['--observe'], { timeout: 5000 }).status;
+    plist(info, metadata); sign();
+    assert.equal(run(), 0, 'Valid Rasta signing identity must dispatch despite the different Dock identity.');
+    plist(info, { ...metadata, RastaLauncherIdentifier: 'dev.rasta.codex.launcher' }); sign();
+    assert.equal(run(), 2, 'A marker that disagrees with the signing identity must not dispatch.');
+    plist(info, metadata); sign();
+    fs.appendFileSync(path.join(app, 'Contents/Resources/connection.json'), ' ');
+    assert.equal(run(), 2, 'A broken resource seal must not dispatch.');
+});
+
 function plist(file, data) {
     fs.writeFileSync(file, JSON.stringify(data));
     execFileSync('/usr/bin/plutil', ['-convert', 'xml1', file]);
@@ -132,6 +166,12 @@ test('updating a previous launcher preserves original branding and rolls back a 
         const installed = JSON.parse(originalExec('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(stage.launcher, 'Contents/Info.plist')], { encoding: 'utf8' }));
         assert.equal(installed.CFBundleDisplayName, 'T3 Code (Beta) (with Rasta)');
         assert.equal(installed.CFBundleIconFile, 'Host.icns');
+        assert.equal(installed.CFBundleIdentifier, 'dev.rasta.t3.launcher');
+        assert.equal(installed.RastaLauncherIdentifier, undefined);
+        assert.equal(installed.LSUIElement, true);
+        assert.equal(installed.CFBundleURLTypes, undefined);
+        originalExec('/usr/bin/codesign', ['--verify', '--strict', '-R', '=identifier "dev.rasta.t3.launcher"', stage.launcher]);
+        assert.throws(() => originalExec('/usr/bin/codesign', ['--verify', '-R', '=identifier "dev.rasta.fixture"', stage.launcher], { stdio: 'pipe' }));
         assert.equal(t3LauncherReceipt(bundle).launcher, stage.launcher);
         originalExec('/usr/bin/codesign', ['--verify', '--strict', stage.launcher], { stdio: 'pipe' });
         assert.deepEqual([info, bundle.archive, bundle.executable, icon].map(digest), hostBefore);

@@ -8,9 +8,11 @@ import { patchHtml, PAYLOAD_FILENAME } from './html.js';
 import { desktopAdapter, desktopTargets } from './desktop-adapters.js';
 import { verifyArchiveBaseline } from './vendor-baseline.js';
 import { matchesPackageName, targetDefinition } from './targets.js';
+import { codexRendererArchive } from './codex.js';
+import packagedPolicy from '../release-config.json' with { type: 'json' };
 
 /** Check local integration requirements without executing or changing the host. Staging still verifies signatures and every installed byte. */
-export function hostCompatibility(bundle, { testedVersions = [], blockedVersions = [] } = {}) {
+export function hostCompatibility(bundle, { testedVersions = [], blockedVersions = [], launcherTarget = packagedPolicy.launcherTarget } = {}) {
     const target = targetDefinition(bundle.target || 'codex');
     const t3 = target.id === 't3', antigravity = target.id === 'antigravity', name = target.name;
     if (target.available === false) return { compatible: false, tested: false, status: 'unavailable', message: target.reason };
@@ -30,8 +32,24 @@ export function hostCompatibility(bundle, { testedVersions = [], blockedVersions
         if (['rasta/main.cjs', 'rasta/main.mjs'].includes(main)) main = JSON.parse(asar.extractFile(bundle.archive, 'rasta/host.json')).originalMain;
         if ((pkg.type === 'module' && !isolated) || typeof main !== 'string' || main.includes('..') || path.posix.isAbsolute(main)) throw new Error('Codex needs a different startup adapter.');
         asar.extractFile(bundle.archive, main);
+        const plist = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(bundle.app, 'Contents/Info.plist')], { encoding: 'utf8' }));
+        const dictionary = plist.ElectronAsarIntegrity;
+        let uiArchive = bundle.archive;
+        if (target.id === 'codex' && launcherTarget === 'codex') {
+            code = 'app-verification-failed';
+            const webview = codexRendererArchive(bundle);
+            const seal = dictionary?.['Resources/webview.asar'];
+            if (seal || webview !== bundle.archive) {
+                asar.uncache(webview);
+                if (webview === bundle.archive || seal?.algorithm !== 'SHA256' || !/^[a-f0-9]{64}$/i.test(seal.hash) ||
+                    createHash('sha256').update(asar.getRawHeader(webview).headerString).digest('hex') !== seal.hash)
+                    throw Error('The Codex webview archive does not match its integrity metadata.');
+                uiArchive = webview;
+            }
+            code = 'rasta-update-required';
+        }
         for (const name of htmlPaths) {
-            const html = asar.extractFile(bundle.archive, name).toString();
+            const html = asar.extractFile(uiArchive, name).toString();
             if (!patchHtml(html, { scriptSrc }).html.includes(`<script src="${scriptSrc}"></script>`)) throw new Error('Codex needs a different interface adapter.');
         }
         if (isolated) desktopAdapter(bundle.archive, target.id, { ...pkg, main });
@@ -45,9 +63,7 @@ export function hostCompatibility(bundle, { testedVersions = [], blockedVersions
                 || !/contextIsolation:\s*true/.test(utils) || !/nodeIntegration:\s*false/.test(utils)) throw Error('Antigravity needs a different Hub adapter.');
         }
         code = 'app-verification-failed';
-        const plist = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(bundle.app, 'Contents/Info.plist')], { encoding: 'utf8' }));
         if (plist.CFBundleShortVersionString !== pkg.version || !String(plist.CFBundleVersion || '') || (target.id === 'codex' && String(plist.CFBundleVersion) !== String(pkg.codexBuildNumber)) || ((antigravity || isolated) && (plist.CFBundleIdentifier !== target.bundleId || plist.CFBundleVersion !== bundle.build))) throw new Error('Codex bundle and archive version/build do not agree.');
-        const dictionary = plist.ElectronAsarIntegrity;
         const frameworks = path.join(bundle.app, 'Contents/Frameworks');
         const names = fs.readdirSync(frameworks).filter(name => /^(Codex|Electron) Framework\.framework$/.test(name));
         if (names.length !== 1) throw new Error('Cannot identify the Codex framework.');

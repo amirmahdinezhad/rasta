@@ -12,7 +12,7 @@ for (const engine of ['chromium', 'webkit']) {
             let preview;
             const job = 't3-approved-install';
             const t3 = { id: 't3', name: 'T3 Code', app: '/Applications/T3 Code (Beta).app', hostVersion: '0.1.11',
-                installed: false, operation: { id: job, action: 'repair', phase: 'ready-to-install', progress: 1 } };
+                installed: false, operation: { id: job, action: 'repair', phase: 'ready-to-install', progress: 1, launcherName: 'T3 Code (Beta) (with Rasta)' } };
             window.installFixture = t3;
             Object.defineProperty(window, 'rastaPreview', {
                 get: () => preview && (async request => {
@@ -32,6 +32,8 @@ for (const engine of ['chromium', 'webkit']) {
         await page.goto(process.env.RASTA_MANAGER_URL || 'http://127.0.0.1:5173/');
         await page.getByRole('button', { name: 'Open T3 Code settings', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'T3 Code', exact: true });
+        await dialog.getByRole('heading', { name: 'Open T3 Code (Beta) (with Rasta)', exact: true }).waitFor();
+        await dialog.getByText(/In this simulation, Launch adds T3 Code \(Beta\) \(with Rasta\) beside your original app/).waitFor();
         await dialog.getByRole('button', { name: 'Simulate Launch', exact: true }).click();
         await page.waitForFunction(() => window.rejectLaunch);
         await dialog.getByRole('heading', { name: 'Checking installation for T3 Code', exact: true }).waitFor();
@@ -57,7 +59,9 @@ for (const engine of ['chromium', 'webkit']) {
             window.installFixture.version = '1.1.57';
             window.installFixture.operation.phase = 'complete';
         });
-        await dialog.getByRole('heading', { name: 'Rasta is installed in T3 Code', exact: true }).waitFor({ timeout: 3000 });
+        await dialog.getByRole('heading', { name: 'Your Rasta launcher is ready', exact: true }).waitFor({ timeout: 3000 });
+        await dialog.getByText(/To use right-to-left text and reading fonts, open T3 Code \(Beta\) \(with Rasta\)/).waitFor();
+        await dialog.getByText(/preserves the original app’s publisher signature/).waitFor();
         assert.equal(await page.evaluate(() => window.prepareAppeared), false, 'an approved launch never flashes a Prepare retry');
         assert.equal(await page.getByText('Couldn’t install Rasta for T3 Code', { exact: true }).count(), 0);
         await dialog.getByRole('tab', { name: 'Reading', exact: true }).click();

@@ -258,11 +258,33 @@ private let launcherSupports = ["dev.rasta.t3.launcher": "Rasta T3", "dev.rasta.
                                 "dev.rasta.grokbot.launcher": "Rasta Grok Bot",
                                 "dev.rasta.antigravity.launcher": "Rasta Antigravity", "dev.rasta.claude.launcher": "Rasta Claude"]
 
+// Dock pairing uses the host bundle ID. Dispatch still belongs to Rasta's
+// separately signed helper, never to the host's publisher identity.
+private func launcherIdentity() -> String? {
+    guard let marker = Bundle.main.object(forInfoDictionaryKey: "RastaLauncherIdentifier") as? String else {
+        return Bundle.main.bundleIdentifier
+    }
+    var code: SecCode?
+    var staticCode: SecStaticCode?
+    var information: CFDictionary?
+    guard launcherSupports[marker] != nil,
+          SecCodeCopySelf([], &code) == errSecSuccess, let code,
+          SecCodeCheckValidity(code, [], nil) == errSecSuccess,
+          SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+          SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSStrictValidate), nil) == errSecSuccess,
+          SecCodeCopySigningInformation(staticCode, [], &information) == errSecSuccess,
+          let values = information as? [String: Any],
+          values[kSecCodeInfoIdentifier as String] as? String == marker else { return nil }
+    return marker
+}
+
+private let connectionLauncherIdentity = launcherIdentity()
+
 private func launchHost(support: String, observe: Bool = CommandLine.arguments.contains("--observe")) throws {
     let connection = try JSONDecoder().decode(LauncherConnection.self, from: launcherConnectionData())
     let runtime = URL(fileURLWithPath: connection.runtime, isDirectory: true)
     let runtimeParent = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/\(support)/ui-runtimes", isDirectory: true)
-    guard Bundle.main.bundleIdentifier == "dev.rasta.\(connection.target).launcher",
+    guard connectionLauncherIdentity == "dev.rasta.\(connection.target).launcher",
           runtime.resolvingSymlinksInPath().deletingLastPathComponent().path == runtimeParent.resolvingSymlinksInPath().path
     else { throw CocoaError(.fileReadCorruptFile) }
     let process = Process()
@@ -288,7 +310,7 @@ private func launchHost(support: String, observe: Bool = CommandLine.arguments.c
     }
 }
 
-if let support = launcherSupports[Bundle.main.bundleIdentifier ?? ""] {
+if let support = launcherSupports[connectionLauncherIdentity ?? ""] {
     do {
         if Bundle.main.bundleIdentifier == "dev.rasta.claude.launcher" {
             var awaitApproval = false

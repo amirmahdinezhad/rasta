@@ -15,7 +15,7 @@ try {
         compatibility = readerCompatibility(bundle, catalog);
     } else if (fs.existsSync(path.join(runtime, 'bin/lib/host-compatibility.js'))) {
         const { hostCompatibility } = await load('host-compatibility.js');
-        compatibility = hostCompatibility(bundle, { testedVersions: catalog.supportedAppVersions, blockedVersions: catalog.blockedAppVersions });
+        compatibility = hostCompatibility(bundle, { testedVersions: catalog.supportedAppVersions, blockedVersions: catalog.blockedAppVersions, launcherTarget: catalog.launcherTarget });
     } else if ((catalog.target || 'codex') === 'codex') {
         const { codexCompatibility } = await load('codex-compatibility.js');
         compatibility = codexCompatibility(bundle, { testedVersions: catalog.supportedAppVersions, blockedVersions: catalog.blockedAppVersions });

@@ -70,8 +70,10 @@ export function scanConnections({ resolve = resolveConnectionApp, id } = {}) {
             const readerConfig = installed ? readJSON(path.join(host.runtime, 'bin/release-config.json'), {})
                     : settings().localTestFeeds && settings().localInspectorTargets?.includes(item.id) ? { launcherTarget: item.id, claudeInspector: true } : {};
             return [{ ...item, app: bundle.app, hostVersion: bundle.version, hostBuild: bundle.build, version: installed ? host.agentVersion : null,
+                ...(installed && host.launcher && ['codex', 't3'].includes(item.id) && { launcherName: path.basename(host.launcher, '.app') }),
                 runtime: installed ? host.runtime : null, compatibility: readerCompatibility(bundle, readerConfig)
-                    || hostCompatibility(bundle, { testedVersions: targetReleaseConfiguration(readJSON(new URL('../release-config.json', import.meta.url)), item.id).supportedAppVersions }), installed, recovery }];
+                    || hostCompatibility(bundle, { testedVersions: targetReleaseConfiguration(readJSON(new URL('../release-config.json', import.meta.url)), item.id).supportedAppVersions,
+                        launcherTarget: installed ? readerConfig.launcherTarget : item.id }), installed, recovery }];
         } catch (error) { return [{ ...item, app: null, error: error.message, installed: false }]; }
     });
 }

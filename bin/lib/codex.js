@@ -14,6 +14,15 @@ export const CODEX_PORT = 9223;
 export const CODEX_WORLD = 'rasta-pro';
 const FORMATS = { '.woff2': 'woff2', '.woff': 'woff', '.ttf': 'truetype', '.otf': 'opentype' };
 
+// Match the vendor loader's sibling archive selection without following links.
+export function codexRendererArchive(bundle) {
+    const renderer = path.join(path.dirname(bundle.archive), 'webview.asar');
+    const stat = fs.lstatSync(renderer, { throwIfNoEntry: false });
+    if (!stat) return bundle.archive;
+    if (!stat.isFile() || stat.isSymbolicLink()) throw Error('Invalid Codex renderer archive.');
+    return renderer;
+}
+
 // Read the bundle identity; ChatGPT.app is accepted only when it actually
 // contains Codex. No app resources, signatures or integrity metadata are edited.
 export function resolveCodexApp(explicit = null) {

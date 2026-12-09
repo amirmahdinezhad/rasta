@@ -148,6 +148,9 @@ export function ConnectionSettings({
         ...(app.id === "claude" ? [["Access", "Allow access to connect.", Shield] as const] : []),
       ] as const);
   const simulated = Boolean(window.rastaPreviewControl);
+  const readyLauncher = ready ? current?.launcherName : undefined;
+  const installedLauncher = app.launcherName || (complete && !restoring ? current?.launcherName : undefined);
+  const launcherPurpose = "The launcher applies your reading settings on this Mac and preserves the original app’s publisher signature.";
   const usesKeychain = ["t3", "zcode"].includes(app.id);
   const headings: Record<string, string> = {
     queued: "Removal queued",
@@ -158,7 +161,7 @@ export function ConnectionSettings({
     verifying: "Verifying the Rasta package",
     preparing: `Preparing Rasta for ${app.name}`,
     starting: restoring ? `Removing Rasta from ${app.name}` : `Preparing Rasta for ${app.name}`,
-    "ready-to-install": "Ready to install — choose Launch",
+    "ready-to-install": readyLauncher ? `Open ${readyLauncher}` : "Ready to install — choose Launch",
     "authorizing-keychain": "Authorize Keychain access",
     quitting: `Closing ${app.name}`,
     "waiting-for-quit": `Waiting for ${app.name}`,
@@ -168,6 +171,7 @@ export function ConnectionSettings({
     reopening: connecting ? connectionActivity : `Checking Rasta in ${app.name}`,
     complete: restoring
       ? `Rasta removed from ${app.name}`
+      : installedLauncher ? "Your Rasta launcher is ready"
       : `Rasta is installed in ${app.name}`,
     failed: offered
       ? "A newer Rasta package is available"
@@ -291,7 +295,10 @@ export function ConnectionSettings({
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               {ready
-                ? simulated
+                ? readyLauncher ? <>
+                    {simulated ? "In this simulation, Launch adds " : "Save your work first. Launch closes the app, then adds "}
+                    <strong className="font-medium text-foreground">{readyLauncher}</strong> beside your original app and opens it. {launcherPurpose}
+                  </> : simulated
                   ? `Simulation: choose Simulate Launch to finish the demo installation. Your installed apps are not changed.`
                   : app.id === "claude"
                     ? "Choose Launch Claude to install the connection. If access is needed, approve it here before Claude opens. Your reading settings are kept."
@@ -328,8 +335,10 @@ export function ConnectionSettings({
                           ? "Preparation stopped before installation. Choose Prepare Rasta when you are ready."
                             : app.id === "claude" && app.localTestBuildAvailable && !isWorking
                             ? "A connection update is included with this Rasta app. Choose Update Claude connection. Rasta keeps your reading settings and guides you if macOS needs a new approval."
-                            : app.installed && (!isWorking || complete)
-                            ? app.id === "claude" ? "Open Claude from its usual icon. Rasta connects in the background. Use Reading to change your settings." : "Open the Reading tab to change your font, text size and reading direction."
+                            : (app.installed && !isWorking) || (complete && (app.installed || installedLauncher))
+                            ? installedLauncher ? <>
+                                To use right-to-left text and reading fonts, open <strong className="font-medium text-foreground">{installedLauncher}</strong> beside your original app. {launcherPurpose} You can remove the connection in Library.
+                              </> : app.id === "claude" ? "Open Claude from its usual icon. Rasta connects in the background. Use Reading to change your settings." : "Open the Reading tab to change your font, text size and reading direction."
                             : launchCheck
                               ? `Checking that ${app.name} still matches the prepared installation.`
                               : phase === "checking"
