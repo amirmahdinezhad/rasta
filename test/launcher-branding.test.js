@@ -10,7 +10,7 @@ import { nativeFixture } from './helpers/native-fixture.js';
 import { buildNative } from '../tools/shared-build.mjs';
 import { resolveT3App } from '../bin/lib/t3.js';
 import { targets } from '../bin/lib/targets.js';
-import { launcherName, launcherIcon, t3LauncherReceipt, removeT3Launcher, stageT3Launcher, commitT3Launcher } from '../bin/lib/t3-launcher-install.js';
+import { launcherName, launcherIcon, launcherDockIcon, t3LauncherReceipt, removeT3Launcher, stageT3Launcher, commitT3Launcher } from '../bin/lib/t3-launcher-install.js';
 
 const mac = process.platform === 'darwin';
 
@@ -69,6 +69,26 @@ test('connection names preserve original names and icons across the full catalog
             assert.equal(fs.readFileSync(launcherIcon(bundle), 'utf8'), 'original icon bytes');
             assert.equal(launcherIcon(bundle), fs.realpathSync(path.join(bundle.app, 'Contents/Resources/Original.icns')));
         }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('Codex launchers use the host runtime Dock icon independently of its Finder icon', { skip: !mac }, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rasta-dock-branding-'));
+    try {
+        const bundle = host(root, 'codex', { CodexAppIconBaseName: 'icon-chatgpt' });
+        const icon = path.join(bundle.app, 'Contents/Resources/icon-chatgpt.png');
+        assert.equal(launcherDockIcon(bundle), null);
+        fs.writeFileSync(icon, 'runtime Dock icon');
+        assert.equal(launcherDockIcon(bundle), fs.realpathSync(icon));
+        assert.notEqual(launcherDockIcon(bundle), launcherIcon(bundle));
+        assert.equal(launcherDockIcon({ ...bundle, target: 't3' }), null);
+        fs.rmSync(icon);
+        const outside = path.join(root, 'outside.png');
+        fs.writeFileSync(outside, 'unrelated icon');
+        fs.symlinkSync(outside, icon);
+        assert.throws(() => launcherDockIcon(bundle), /Invalid host Dock icon/);
+        plist(path.join(bundle.app, 'Contents/Info.plist'), { CodexAppIconBaseName: '../outside' });
+        assert.throws(() => launcherDockIcon(bundle), /Invalid host Dock icon name/);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

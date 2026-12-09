@@ -287,6 +287,11 @@ private func launchHost(support: String, observe: Bool = CommandLine.arguments.c
     guard connectionLauncherIdentity == "dev.rasta.\(connection.target).launcher",
           runtime.resolvingSymlinksInPath().deletingLastPathComponent().path == runtimeParent.resolvingSymlinksInPath().path
     else { throw CocoaError(.fileReadCorruptFile) }
+    if connection.target == "codex",
+       let url = Bundle.main.url(forResource: "HostDock", withExtension: "png"),
+       let image = NSImage(contentsOf: url) {
+        NSApplication.shared.applicationIconImage = image
+    }
     let process = Process()
     process.executableURL = runtime.appendingPathComponent("node")
     let entry = connection.target == "claude" ? "claude-launcher.js" : "t3-launcher.js"

@@ -43,6 +43,18 @@ export function launcherIcon(bundle) {
     if (path.dirname(file) !== resources || !fs.statSync(file).isFile()) throw Error('Invalid host application icon.');
     return file;
 }
+export function launcherDockIcon(bundle) {
+    if (idOf(bundle) !== 'codex') return null;
+    const name = hostPlist(bundle).CodexAppIconBaseName;
+    if (!name) return null;
+    if (typeof name !== 'string' || path.basename(name) !== name || /[\\/\x00]/.test(name))
+        throw Error('Invalid host Dock icon name.');
+    const resources = fs.realpathSync(path.join(bundle.app, 'Contents/Resources'));
+    const file = path.join(resources, name + '.png');
+    if (!fs.existsSync(file)) return null;
+    if (fs.lstatSync(file).isSymbolicLink() || !fs.statSync(file).isFile()) throw Error('Invalid host Dock icon.');
+    return file;
+}
 const identifier = bundle => 'dev.rasta.' + idOf(bundle) + '.launcher';
 
 export function resolveLauncherHost(id, app) {
@@ -186,6 +198,8 @@ export function stageT3Launcher(bundle, config) {
         fs.mkdirSync(path.join(contents, 'Resources'));
         fs.copyFileSync(path.join(config.runtime, 'rasta-ui'), path.join(contents, 'MacOS', name));
         fs.copyFileSync(launcherIcon(official), path.join(contents, 'Resources', 'Host.icns'));
+        const dockIcon = launcherDockIcon(official);
+        if (dockIcon) fs.copyFileSync(dockIcon, path.join(contents, 'Resources', 'HostDock.png'));
         const connection = { target: idOf(bundle), app: bundle.app, runtime: config.runtime, agentVersion: config.agentVersion };
         const external = idOf(bundle) === 'claude' ? { ...connection, schema: 2, launcher } : null;
         fs.writeFileSync(receiptPath(stagedApp), JSON.stringify(external
