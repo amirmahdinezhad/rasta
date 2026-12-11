@@ -6,7 +6,15 @@ import path from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
 import { targets, validateAcceptance, validateReleaseAcceptance } from '../tools/development-release.js';
 import { signedManifest } from '../tools/release-manifest.mjs';
-import { verifyReleaseEnvelope } from '../bin/lib/update-feed.js';
+import { releaseNotes, verifyReleaseEnvelope } from '../bin/lib/update-feed.js';
+
+test('current connection release notes fit the signed feed limits', () => {
+    for (const target of targets) {
+        const file = new URL(`../docs/release-notes-${target.id}.json`, import.meta.url);
+        const notes = JSON.parse(fs.readFileSync(file, 'utf8'));
+        assert.doesNotThrow(() => releaseNotes(notes), target.id);
+    }
+});
 
 test('publication requires all hosts to explicitly accept the exact tested source and bytes', () => {
     const candidate = { version: '1.1.1', sourceCommit: 'a'.repeat(40), artifacts: targets.map(({ id }, index) => ({ target: id, sha256: index.toString(16).repeat(64) })) };

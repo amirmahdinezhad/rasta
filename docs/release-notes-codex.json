@@ -1,6 +1,5 @@
 [
   "Open the verified with-Rasta launcher from the first Library Launch.",
   "Support separate signed app and renderer archives with integrity verification.",
-  "Explain the launcher workflow in settings and use the host-selected running Dock image.",
-  "Keep the shared reading panel visible across repeated openings."
+  "Explain launcher behavior, keep the panel visible and apply the host-selected running Dock image."
 ]
