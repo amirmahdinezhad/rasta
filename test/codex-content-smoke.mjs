@@ -5,13 +5,14 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import * as asar from '@electron/asar';
 import { codexStylesheets } from './helpers/codex-stylesheets.js';
-import { buildCodexPayload, resolveCodexApp } from '../bin/lib/codex.js';
+import { buildCodexPayload, resolveCodexApp, codexRendererArchive } from '../bin/lib/codex.js';
 import { patchHtml } from '../bin/lib/html.js';
 
 const { chromium } = await import(pathToFileURL(process.env.ARTL_PLAYWRIGHT_MODULE).href);
 const content = fs.readFileSync(new URL('./fixtures/codex-content.html', import.meta.url), 'utf8');
 const bundle = process.env.ARTL_USE_CODEX_CSS === '1' ? resolveCodexApp() : null;
-const cssFiles = bundle ? codexStylesheets(bundle.archive) : [];
+const rendererArchive = bundle && codexRendererArchive(bundle);
+const cssFiles = bundle ? codexStylesheets(rendererArchive) : [];
 if (process.env.ARTL_USE_CODEX_CSS === '1') assert.ok(cssFiles.length, 'installed Codex styles must be available');
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
 ${cssFiles.map(name => `<link rel="stylesheet" href="${name.slice('/webview'.length)}">`).join('\n')}
@@ -23,7 +24,7 @@ const server = http.createServer((request, response) => {
     if (bundle && (cssFiles.includes(asset) || /^\/webview\/assets\/[^/]+\.woff2?$/.test(asset))) {
         try {
             response.setHeader('Content-Type', asset.endsWith('.css') ? 'text/css' : 'font/woff2');
-            response.end(asar.extractFile(bundle.archive, asset.slice(1))); return;
+            response.end(asar.extractFile(rendererArchive, asset.slice(1))); return;
         } catch { response.writeHead(404); response.end(); return; }
     }
     response.setHeader('Content-Type', request.url === '/rasta-payload.js' ? 'application/javascript' : 'text/html; charset=utf-8');

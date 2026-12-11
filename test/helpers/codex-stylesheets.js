@@ -26,7 +26,7 @@ export function codexStylesheets(archive) {
     if (!files.size) for (const script of scripts) {
         const source = asar.extractFile(archive, script.slice(1)).toString(), start = source.indexOf('.miniCssF=');
         if (start < 0) continue;
-        const mapping = source.slice(start).match(/^[\s\S]*?\.css["']/)?.[0] || '';
+        const mapping = source.slice(start).match(/^[\s\S]*?\.css["'`]/)?.[0] || '';
         const hashes = new Map([...mapping.matchAll(/(\d+):["']([a-f0-9]+)["']/g)].map(match => [match[1], match[2]]));
         for (const request of source.matchAll(/\b\w+\.e\((\d+)\)/g)) {
             const hash = hashes.get(request[1]); if (!hash) continue;
