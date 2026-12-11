@@ -75,7 +75,7 @@ test('legacy paired test launchers require their own valid signature before disp
     const app = path.join(root, 'Paired.app'), executable = path.join(app, 'Contents/MacOS/Launcher');
     fs.mkdirSync(path.dirname(executable), { recursive: true });
     fs.mkdirSync(path.join(app, 'Contents/Resources'));
-    buildNative('RastaPackageTool.swift', executable, process.arch);
+    buildNative('RastaPackageTool.swift', executable, process.arch === 'x64' ? 'x86_64' : process.arch);
     // The stub completes without starting a real host or accessing account data.
     fs.copyFileSync('/usr/bin/true', path.join(runtime, 'node'));
     fs.writeFileSync(path.join(app, 'Contents/Resources/connection.json'), JSON.stringify({
