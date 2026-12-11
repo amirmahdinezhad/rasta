@@ -145,12 +145,11 @@ export default function App() {
     [coreTask, setCoreTask] = useState<"check" | "download" | "install" | null>(null);
   const [coreCheckResult, setCoreCheckResult] = useState<"current" | "failed" | null>(null);
   const settingsUpdateButton = useRef<HTMLButtonElement>(null);
-  const [settingsUpdateCard, setSettingsUpdateCard] = useState<HTMLElement | null>(null);
   const coreBusy = coreTask !== null;
   const coreUpdate = state.coreUpdate;
   const coreReady = coreUpdate?.phase === "ready" && newer(coreUpdate.version, state.version);
-  const { offeredVersion, unread: coreUnread, check: discoverCore } = useCoreUpdateNotice(
-    state.version, coreBusy, settings, settingsUpdateCard, coreReady ? coreUpdate.version : undefined,
+  const { offeredVersion, updateAvailable: coreUpdateAvailable, check: discoverCore } = useCoreUpdateNotice(
+    state.version, coreBusy, coreReady ? coreUpdate.version : undefined,
   );
   const coreVerifying = coreTask === "download" && (coreUpdate?.phase === "verifying" || coreReady);
   const coreDownloading = coreTask === "download" && !coreVerifying;
@@ -352,8 +351,8 @@ export default function App() {
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
-                aria-label={coreUnread ? "Rasta settings · Update available" : "Rasta settings"}
-                title={coreUnread ? "Rasta settings · Update available" : "Rasta settings"}
+                aria-label={coreUpdateAvailable ? "Rasta settings · Update available" : "Rasta settings"}
+                title={coreUpdateAvailable ? "Rasta settings · Update available" : "Rasta settings"}
                 className="relative size-9 rounded-full bg-muted p-0 text-muted-foreground shadow-(--shadow-control) duration-(--motion-hover) ease-in-out hover:bg-foreground/15 hover:text-foreground"
                 onClick={() => {
                   returnFocus.current = document.activeElement as HTMLElement;
@@ -361,7 +360,7 @@ export default function App() {
                 }}
               >
                 <Settings className="size-[18px] [&_[stroke-width]]:stroke-2" />
-                {coreUnread && <UpdateDot />}
+                {coreUpdateAvailable && <UpdateDot />}
               </Button>
             </div>
           </header>
@@ -748,7 +747,6 @@ export default function App() {
                 </section>
                 <div className="grid auto-rows-fr gap-3 @md:grid-cols-2">
                   <SettingsCard
-                    ref={setSettingsUpdateCard}
                     id="rasta-updates-heading"
                     title="Rasta app updates"
                     description={offeredVersion

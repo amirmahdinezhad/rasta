@@ -1,29 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { newer, rpc } from "./model";
 
-const seenKey = "rasta.seenUpdateVersions";
+const pendingKey = "rasta.pendingUpdateVersion";
 const day = 86_400_000;
 
-function loadSeen(): string[] {
+function loadPending(): string | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(seenKey) || "[]");
-    return Array.isArray(saved) ? saved.filter((v): v is string => typeof v === "string") : [];
-  } catch { return []; }
+    const saved = localStorage.getItem(pendingKey);
+    return saved && /^\d+\.\d+\.\d+$/.test(saved) ? saved : null;
+  } catch { return null; }
 }
 
-/** Discover silently; acknowledgement never downloads or installs a release. */
-export function useCoreUpdateNotice(currentVersion: string | undefined, busy: boolean, settingsOpen: boolean, updateCard: HTMLElement | null, preparedVersion?: string) {
-  const [discovered, setDiscovered] = useState<string | null>(null);
-  const [seen, setSeen] = useState(loadSeen);
+/** Remember a display-only offer; downloads still use the authenticated service. */
+export function useCoreUpdateNotice(currentVersion: string | undefined, busy: boolean, preparedVersion?: string) {
+  const [discovered, setDiscovered] = useState(loadPending);
   const checking = useRef<Promise<string | null> | null>(null);
   const lastAttempt = useRef(0);
   const mounted = useRef(false);
   const busyRef = useRef(busy);
   busyRef.current = busy;
-  const offeredVersion = newer(preparedVersion, currentVersion) && newer(preparedVersion, discovered || undefined) ? preparedVersion!
+  const offeredVersion = !currentVersion ? null
+    : newer(preparedVersion, currentVersion) && newer(preparedVersion, discovered || undefined) ? preparedVersion!
     : newer(discovered || undefined, currentVersion) ? discovered
     : newer(preparedVersion, currentVersion) ? preparedVersion! : null;
-  const unread = Boolean(offeredVersion && !seen.includes(offeredVersion));
+
+  useEffect(() => {
+    if (!currentVersion) return;
+    try {
+      if (offeredVersion) localStorage.setItem(pendingKey, offeredVersion);
+      else localStorage.removeItem(pendingKey);
+    } catch { /* The current session still shows the pending update. */ }
+  }, [currentVersion, offeredVersion]);
 
   const check = useCallback(() => {
     if (checking.current) return checking.current;
@@ -54,24 +61,5 @@ export function useCoreUpdateNotice(currentVersion: string | undefined, busy: bo
     return () => window.clearInterval(timer);
   }, [check, currentVersion, preparedVersion]);
 
-  useEffect(() => {
-    if (!settingsOpen || !offeredVersion || !unread || !updateCard) return;
-    let frame = 0;
-    // A short settings window can scroll the update card out of sight.
-    const observer = new IntersectionObserver(entries => {
-      cancelAnimationFrame(frame);
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      frame = requestAnimationFrame(() => {
-        setSeen(previous => {
-          const next = [...new Set([...previous, offeredVersion])].slice(-32);
-          try { localStorage.setItem(seenKey, JSON.stringify(next)); } catch { /* Session acknowledgement still works. */ }
-          return next;
-        });
-      });
-    });
-    observer.observe(updateCard);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [settingsOpen, offeredVersion, unread, updateCard]);
-
-  return { offeredVersion, unread, check };
+  return { offeredVersion, updateAvailable: Boolean(offeredVersion), check };
 }
