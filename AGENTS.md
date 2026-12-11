@@ -134,7 +134,7 @@ For desktop releases, compatibility checks or RTL broken after an update:
 
 The seven macOS connections in Rasta.app Library are Codex, T3 Code,
 Antigravity, Claude, OpenCode, ZCode, and Grok Bot. The Apple Silicon
-1.0.3 release and signed local test builds include the full catalog. Keep installation,
+1.0.4 release and signed local test builds include the full catalog. Keep installation,
 updates, removal, host packages and runtime helpers in the Library flow.
 Add app targets or web distributions only when the user explicitly requests them.
 

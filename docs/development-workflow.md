@@ -90,7 +90,7 @@ Send the tested Apple Silicon DMG directly to the owner. The owner replaces Rast
 then keeps each existing host connection until choosing Launch in Library.
 The bundled signed connection package works before publication. When manually
 moving from a higher-numbered connection, choose **Install bundled Rasta
-1.0.2** in its Installation tab. The package is staged and the original host
+1.0.4** in its Installation tab. The package is staged and the original host
 remains active until the owner chooses Launch.
 
 For direct testing of unreleased adapters, use `tools/local-candidate-build.mjs`
