@@ -22,9 +22,9 @@ Read Persian, Arabic, and mixed-direction conversations in macOS AI agent apps. 
 
 ## Install on macOS
 
-Rasta 1.0.2 supports Apple Silicon Macs running macOS 13.5 or later. Rasta Library includes Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot.
+Rasta 1.0.3 supports Apple Silicon Macs running macOS 13.5 or later. Rasta Library includes Codex, T3 Code, Antigravity, Claude, OpenCode, ZCode, and Grok Bot.
 
-1. Download Rasta for [Apple Silicon (M-series)](https://github.com/amirmahdinezhad/rasta/releases/download/v1.0.2/Rasta-1.0.2-darwin-arm64.dmg), or browse [GitHub Releases](https://github.com/amirmahdinezhad/rasta/releases).
+1. Download Rasta for [Apple Silicon (M-series)](https://github.com/amirmahdinezhad/rasta/releases/download/v1.0.3/Rasta-1.0.3-darwin-arm64.dmg), or browse [GitHub Releases](https://github.com/amirmahdinezhad/rasta/releases).
 2. Open the DMG and drag **Rasta.app** into **Applications**.
 3. Open **Rasta → Library**, turn on the connection for your app, and choose **Launch** when preparation finishes.
 
@@ -39,7 +39,7 @@ open "/Applications/Rasta.app"
 
 Open **Settings → Rasta app updates** to check for Rasta app updates. For a connection update, open the app card in **Library** and use **Installation** to prepare the available package. Choose **Launch** when ready.
 
-If you already have a higher-numbered Rasta version, use the DMG to install Rasta 1.0.2 manually. To replace an earlier test build or move a higher-numbered connection to 1.0.2, open its **Installation** tab in Library, choose **Install bundled Rasta 1.0.2**, then choose **Launch**.
+If you already have a higher-numbered Rasta version, use the DMG to install Rasta 1.0.3 manually. To replace an earlier test build or move a higher-numbered connection to 1.0.3, open its **Installation** tab in Library, choose **Install bundled Rasta 1.0.3**, then choose **Launch**.
 
 ## Remove Rasta
 
@@ -59,9 +59,9 @@ Rasta uses the [MIT License](LICENSE). Vazir uses the [SIL Open Font License](bi
 
 ### نصب روی مک
 
-راستا 1.0.2 روی مک‌های Apple Silicon با **macOS 13.5 یا جدیدتر** اجرا می‌شود. در Library می‌توانید به Codex،‏ T3 Code،‏ Antigravity،‏ Claude،‏ OpenCode،‏ ZCode و Grok Bot متصل شوید.
+راستا 1.0.3 روی مک‌های Apple Silicon با **macOS 13.5 یا جدیدتر** اجرا می‌شود. در Library می‌توانید به Codex،‏ T3 Code،‏ Antigravity،‏ Claude،‏ OpenCode،‏ ZCode و Grok Bot متصل شوید.
 
-1. فایل DMG راستا را برای [Apple Silicon (سری M)](https://github.com/amirmahdinezhad/rasta/releases/download/v1.0.2/Rasta-1.0.2-darwin-arm64.dmg) دانلود کنید یا [نسخه‌های GitHub](https://github.com/amirmahdinezhad/rasta/releases) را ببینید.
+1. فایل DMG راستا را برای [Apple Silicon (سری M)](https://github.com/amirmahdinezhad/rasta/releases/download/v1.0.3/Rasta-1.0.3-darwin-arm64.dmg) دانلود کنید یا [نسخه‌های GitHub](https://github.com/amirmahdinezhad/rasta/releases) را ببینید.
 2. فایل DMG را باز کنید و **Rasta.app** را به پوشهٔ **Applications** بکشید.
 3. راستا را باز کنید، در **Library** اتصال برنامهٔ موردنظرتان را روشن کنید و پس از آماده‌شدن **Launch** را بزنید.
 
@@ -76,7 +76,7 @@ open "/Applications/Rasta.app"
 
 برای به‌روزرسانی خود راستا، در **Settings** بخش **Rasta app updates** را باز کنید. برای به‌روزرسانی یک اتصال، کارت آن برنامه را در **Library** باز کنید و بسته را از بخش **Installation** آماده کنید. سپس **Launch** را بزنید.
 
-اگر نسخه‌ای با شمارهٔ بالاتر دارید، نسخهٔ 1.0.2 راستا را با DMG دستی نصب کنید. برای جایگزینی نسخهٔ آزمایشی قبلی یا برگرداندن اتصال به 1.0.2، در **Library** بخش **Installation** آن اتصال را باز کنید، **Install bundled Rasta 1.0.2** را بزنید و سپس **Launch** را انتخاب کنید.
+اگر نسخه‌ای با شمارهٔ بالاتر دارید، نسخهٔ 1.0.3 راستا را با DMG دستی نصب کنید. برای جایگزینی نسخهٔ آزمایشی قبلی یا برگرداندن اتصال به 1.0.3، در **Library** بخش **Installation** آن اتصال را باز کنید، **Install bundled Rasta 1.0.3** را بزنید و سپس **Launch** را انتخاب کنید.
 
 ### حذف راستا
 
