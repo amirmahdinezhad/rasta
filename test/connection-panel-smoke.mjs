@@ -391,9 +391,16 @@ for (const engine of ['chromium', 'webkit']) {
             await page.keyboard.press('Escape');
             await dialog.waitFor({ state: 'hidden' });
             await page.waitForFunction(() => document.activeElement === document.querySelector('.artl-widget-trigger'));
+            assert.equal(await page.evaluate(() => document.querySelector('.artl-widget-container div').dataset.slot), undefined);
             assert.deepEqual(await launcherStyle(), ['1', '0px', 'none', 'none', 'rgb(36, 36, 36)']);
             await trigger.press('Enter');
             await dialog.waitFor();
+            assert.equal(await dialog.locator('[data-sonner-toast]').count(), 0, 'closing the panel clears active toasts before reopen');
+            assert.equal(await page.evaluate(() => {
+                const host = document.querySelector('.artl-widget-container div');
+                const rect = host.getBoundingClientRect();
+                return host.dataset.slot === 'rasta-popup' && rect.width > 0 && rect.height > 0;
+            }), true, 'the open panel exposes a popup marker and non-empty shadow host box');
             assert.equal(await dialog.evaluate(el => getComputedStyle(el).animationName), 'none', 'keyboard entry is immediate');
             await page.getByRole('textbox', { name: 'Message', exact: true }).click();
             await dialog.waitFor({ state: 'hidden' });

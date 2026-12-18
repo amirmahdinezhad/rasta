@@ -10,6 +10,10 @@ const PAYLOAD = path.join(__dirname, '..', 'bin', 'payloads', 'desktop-payload.j
 
 function mockMatches(el, sel) {
     if (!el || !el.tagName) return false;
+    if (/^[a-z]+\.[A-Za-z0-9_-]+$/i.test(sel)) {
+        const [tag, cls] = sel.split('.');
+        return el.tagName.toLowerCase() === tag.toLowerCase() && (el.className || '').split(/\s+/).includes(cls);
+    }
     if (sel.startsWith('.')) return (el.className || '').split(/\s+/).includes(sel.slice(1));
     if (sel.startsWith('[')) {
         const m = sel.match(/^\[([^\]\s]+?)(?:([*^$]?=)"?([^"\]]*)"?)?\]$/);
@@ -68,7 +72,7 @@ function makeEl(tag) {
     return el;
 }
 
-function runPayload({ seed, faList, enList } = {}) {
+function runPayload({ seed, faList, enList, target } = {}) {
     const store = seed ? { 'rasta-config': seed } : {};
     const head = makeEl('head');
     const body = makeEl('body');
@@ -140,6 +144,167 @@ function runPayload({ seed, faList, enList } = {}) {
     timelineRow.appendChild(assistantFa);
     timelineRow.appendChild(assistantEn);
     timelineRoot.appendChild(timelineRow);
+    // T3 live thinking row: base <div> + animated .live-activity-focus <span>
+    // overlay wrapping a duplicate <div> and inner label <span>.
+    const thinkingRow = makeEl('div');
+    thinkingRow.setAttribute('data-timeline-row-id', 'row-thinking');
+    thinkingRow.setAttribute('data-timeline-row-kind', 'thinking');
+    const thinkingBox = makeEl('div');
+    thinkingBox.className = 'relative min-h-6 w-fit';
+    const thinkingBase = makeEl('div');
+    thinkingBase.className = 'group/timeline-row';
+    const thinkingBaseLabel = makeEl('span');
+    thinkingBaseLabel.className = 'block truncate';
+    thinkingBaseLabel.textContent = 'Thinking';
+    thinkingBase.appendChild(thinkingBaseLabel);
+    const thinkingFocus = makeEl('span');
+    thinkingFocus.className = 'live-activity-focus pointer-events-none absolute inset-y-0 select-none';
+    thinkingFocus.setAttribute('aria-hidden', 'true');
+    thinkingFocus.textContent = 'Thinking';
+    const thinkingCounter = makeEl('span');
+    thinkingCounter.className = 'live-activity-focus-counter block';
+    thinkingCounter.textContent = 'Thinking';
+    const thinkingAligned = makeEl('span');
+    thinkingAligned.className = 'live-activity-focus-aligned block text-foreground';
+    thinkingAligned.textContent = 'Thinking';
+    const thinkingOverlay = makeEl('div');
+    thinkingOverlay.className = 'group/timeline-row';
+    const thinkingOverlayLabel = makeEl('span');
+    thinkingOverlayLabel.className = 'block truncate text-foreground';
+    thinkingOverlayLabel.textContent = 'Thinking';
+    thinkingOverlay.appendChild(thinkingOverlayLabel);
+    thinkingAligned.appendChild(thinkingOverlay);
+    thinkingCounter.appendChild(thinkingAligned);
+    thinkingFocus.appendChild(thinkingCounter);
+    thinkingBox.appendChild(thinkingBase);
+    thinkingBox.appendChild(thinkingFocus);
+    // Persian live-thinking overlay (triggers RTL even when Force RTL is off).
+    const thinkingFaFocus = makeEl('span');
+    thinkingFaFocus.className = 'live-activity-focus pointer-events-none absolute inset-y-0 select-none';
+    thinkingFaFocus.textContent = assistantFa.textContent;
+    const thinkingFaAligned = makeEl('span');
+    thinkingFaAligned.className = 'live-activity-focus-aligned block text-foreground';
+    thinkingFaAligned.textContent = assistantFa.textContent;
+    const thinkingFaLabel = makeEl('span');
+    thinkingFaLabel.className = 'block truncate text-foreground';
+    thinkingFaLabel.textContent = assistantFa.textContent;
+    thinkingFaAligned.appendChild(thinkingFaLabel);
+    thinkingFaFocus.appendChild(thinkingFaAligned);
+    // Generic block-wrapping <span> without direct text vs <span> with direct text.
+    const wrapperSpanNoText = makeEl('span');
+    wrapperSpanNoText.textContent = assistantFa.textContent;
+    wrapperSpanNoText.childNodes = [];
+    const wrapperSpanInnerDiv = makeEl('div');
+    wrapperSpanInnerDiv.textContent = assistantFa.textContent;
+    wrapperSpanNoText.appendChild(wrapperSpanInnerDiv);
+    wrapperSpanNoText.childNodes.push(wrapperSpanInnerDiv);
+    const wrapperSpanWithText = makeEl('span');
+    wrapperSpanWithText.textContent = assistantFa.textContent;
+    const inlineBadgeDiv = makeEl('div');
+    inlineBadgeDiv.textContent = '1';
+    wrapperSpanWithText.appendChild(inlineBadgeDiv);
+    wrapperSpanWithText.childNodes = [{ nodeType: 3, textContent: assistantFa.textContent }, inlineBadgeDiv];
+    thinkingRow.appendChild(thinkingBox);
+    thinkingRow.appendChild(thinkingFaFocus);
+    thinkingRow.appendChild(wrapperSpanNoText);
+    thinkingRow.appendChild(wrapperSpanWithText);
+    timelineRoot.appendChild(thinkingRow);
+    // T3 subagent group, single subagent item, provider icon badge ("XQ"),
+    // overflow badge ("+5"), work-toggle, assistant-meta, and Radix modal root.
+    const subagentEventRow = makeEl('div');
+    subagentEventRow.setAttribute('data-timeline-row-id', 'row-subagents');
+    subagentEventRow.setAttribute('data-timeline-row-kind', 'event');
+    const subagentGroup = makeEl('div');
+    subagentGroup.setAttribute('data-subagent-group', 'true');
+    const subagentGroupBtn = makeEl('button');
+    subagentGroupBtn.textContent = '8 subagents';
+    const avatarStack = makeEl('span');
+    avatarStack.setAttribute('aria-hidden', 'true');
+    const avatarCircle = makeEl('span');
+    avatarCircle.setAttribute('aria-hidden', 'true');
+    const providerIconWrap = makeEl('span');
+    providerIconWrap.setAttribute('data-provider-accent-color', '#5b87bf');
+    const xqBadge = makeEl('span');
+    xqBadge.setAttribute('aria-hidden', 'true');
+    xqBadge.className = 'text-5xs font-semibold leading-none';
+    xqBadge.textContent = 'XQ';
+    const plusFiveBadge = makeEl('span');
+    plusFiveBadge.className = 'text-3xs';
+    plusFiveBadge.textContent = '+5';
+    const subagentGroupTitle = makeEl('span');
+    subagentGroupTitle.textContent = '8 subagents';
+    providerIconWrap.appendChild(xqBadge);
+    avatarCircle.appendChild(providerIconWrap);
+    avatarStack.appendChild(avatarCircle);
+    avatarStack.appendChild(plusFiveBadge);
+    subagentGroupBtn.appendChild(avatarStack);
+    subagentGroupBtn.appendChild(subagentGroupTitle);
+    subagentGroup.appendChild(subagentGroupBtn);
+    subagentEventRow.appendChild(subagentGroup);
+    const subagentItemBtn = makeEl('button');
+    subagentItemBtn.setAttribute('data-v2-item-type', 'subagent');
+    subagentItemBtn.textContent = '@verifier';
+    const subagentInlineMd = makeEl('span');
+    subagentInlineMd.className = 'chat-markdown';
+    subagentInlineMd.textContent = 'Inline preview';
+    subagentItemBtn.appendChild(subagentInlineMd);
+    subagentEventRow.appendChild(subagentItemBtn);
+    timelineRoot.appendChild(subagentEventRow);
+    const workToggleRow = makeEl('div');
+    workToggleRow.setAttribute('data-timeline-row-id', 'row-work');
+    workToggleRow.setAttribute('data-timeline-row-kind', 'work-toggle');
+    const workToggleLabel = makeEl('span');
+    workToggleLabel.textContent = 'Read 10 files';
+    workToggleRow.appendChild(workToggleLabel);
+    timelineRoot.appendChild(workToggleRow);
+    const assistantMetaRow = makeEl('div');
+    assistantMetaRow.setAttribute('data-timeline-row-id', 'row-meta');
+    assistantMetaRow.setAttribute('data-timeline-row-kind', 'assistant-meta');
+    assistantMetaRow.setAttribute('data-message-id', 'msg1');
+    const assistantMetaTs = makeEl('p');
+    assistantMetaTs.textContent = '12:34 AM';
+    assistantMetaRow.appendChild(assistantMetaTs);
+    timelineRoot.appendChild(assistantMetaRow);
+    const modernAssistantRow = makeEl('div');
+    modernAssistantRow.setAttribute('data-timeline-row-id', 'row-modern-msg');
+    modernAssistantRow.setAttribute('data-timeline-row-kind', 'message');
+    modernAssistantRow.setAttribute('data-message-id', 'msg2');
+    modernAssistantRow.setAttribute('data-message-role', 'assistant');
+    const modernFindText = makeEl('div');
+    modernFindText.setAttribute('data-thread-find-text', 'true');
+    const modernMd = makeEl('div');
+    modernMd.className = 'chat-markdown';
+    const modernProse = makeEl('p');
+    modernProse.textContent = assistantFa.textContent;
+    const modernCodeBlock = makeEl('div');
+    modernCodeBlock.className = 'chat-markdown-codeblock';
+    const modernCodeLang = makeEl('span');
+    modernCodeLang.textContent = 'ts';
+    modernCodeBlock.appendChild(modernCodeLang);
+    const modernKatex = makeEl('span');
+    modernKatex.className = 'katex';
+    const modernKatexSpan = makeEl('span');
+    modernKatexSpan.textContent = 'x + y';
+    modernKatex.appendChild(modernKatexSpan);
+    modernMd.appendChild(modernProse);
+    modernMd.appendChild(modernCodeBlock);
+    modernMd.appendChild(modernKatex);
+    modernFindText.appendChild(modernMd);
+    const modernInlineFooterTs = makeEl('p');
+    modernInlineFooterTs.textContent = '12:35 AM';
+    modernAssistantRow.appendChild(modernFindText);
+    modernAssistantRow.appendChild(modernInlineFooterTs);
+    timelineRoot.appendChild(modernAssistantRow);
+    const radixHiddenRoot = makeEl('div');
+    radixHiddenRoot.setAttribute('aria-hidden', 'true');
+    radixHiddenRoot.setAttribute('data-aria-hidden', 'true');
+    const radixMd = makeEl('div');
+    radixMd.className = 'chat-markdown';
+    const radixProse = makeEl('p');
+    radixProse.textContent = assistantFa.textContent;
+    radixMd.appendChild(radixProse);
+    radixHiddenRoot.appendChild(radixMd);
+    body.appendChild(radixHiddenRoot);
     // TipTap composer: the editable root carries .composer-tiptap /
     // .ProseMirror; inner paragraphs qualify through those ancestors.
     const tiptapRoot = makeEl('div');
@@ -256,7 +421,7 @@ function runPayload({ seed, faList, enList } = {}) {
         querySelector: (sel) => body.children.find(el => mockMatches(el, sel)) || null,
         querySelectorAll: (selector) => selector === 'dialog[open], [aria-modal="true"]' ? []
             : selector === '[data-codex-composer], .thread-scroll-container' ? [codexComposer]
-            : [faBubble, enP, layoutContainer, layoutChild, chatInput, chatMarkdown, chatText, chatEn, composer, composerSurface, pendingDrawer, optionBtn, optionLabel, queuedCard, queuedPrompt, timelineRoot, timelineRow, assistantFa, assistantEn, tiptapRoot, tiptapP, tiptapEn, composerFooter, footerBtn, footerLabel, appSidebar, sidebarLabel, appButton, codexFa, codexEn, codexCodeText, codexEditor, codexTyped, codexToolbar, body],
+            : [faBubble, enP, layoutContainer, layoutChild, chatInput, chatMarkdown, chatText, chatEn, composer, composerSurface, pendingDrawer, optionBtn, optionLabel, queuedCard, queuedPrompt, timelineRoot, timelineRow, assistantFa, assistantEn, thinkingRow, thinkingBox, thinkingBase, thinkingBaseLabel, thinkingFocus, thinkingCounter, thinkingAligned, thinkingOverlay, thinkingOverlayLabel, thinkingFaFocus, thinkingFaAligned, thinkingFaLabel, wrapperSpanNoText, wrapperSpanInnerDiv, wrapperSpanWithText, inlineBadgeDiv, subagentEventRow, subagentGroup, subagentGroupBtn, avatarStack, avatarCircle, providerIconWrap, xqBadge, plusFiveBadge, subagentGroupTitle, subagentItemBtn, subagentInlineMd, workToggleRow, workToggleLabel, assistantMetaRow, assistantMetaTs, modernAssistantRow, modernFindText, modernMd, modernProse, modernCodeBlock, modernCodeLang, modernKatex, modernKatexSpan, modernInlineFooterTs, radixHiddenRoot, radixMd, radixProse, tiptapRoot, tiptapP, tiptapEn, composerFooter, footerBtn, footerLabel, appSidebar, sidebarLabel, appButton, codexFa, codexEn, codexCodeText, codexEditor, codexTyped, codexToolbar, body],
         addEventListener: addListener,
         removeEventListener: removeListener,
         execCommand: () => true,
@@ -267,6 +432,7 @@ function runPayload({ seed, faList, enList } = {}) {
     const code = fs
         .readFileSync(PAYLOAD, 'utf8')
         .replace("/* __ARTL_VERSION__ */ ''", JSON.stringify('1.0.0'))
+        .replace("/* __ARTL_TARGET__ */ ''", JSON.stringify(target || ''))
         .replace('__READING_DEFAULTS__', JSON.stringify(readingDefaults))
         .replace('__FA_FONTS__', JSON.stringify(faList || [{ label: 'FaTest', value: 'FaTest' }, { label: 'FaTest (FaNum)', value: 'FaTest (FaNum)' }]))
         .replace('__EN_FONTS__', JSON.stringify(enList || [{ label: 'EnTest', value: 'EnTest' }]))
@@ -274,7 +440,7 @@ function runPayload({ seed, faList, enList } = {}) {
         .replace('__DEFAULT_EN__', JSON.stringify('EnTest'))
         .replace('__FONT_FACES__', '');
     const fn = new Function(...Object.keys(sandbox), `${code}\nreturn __out;`);
-    sandbox.__out = { listeners, byId, body, faBubble, enP, layoutContainer, layoutChild, chatInput, chatMarkdown, chatText, chatEn, composer, composerSurface, pendingDrawer, optionBtn, optionLabel, queuedCard, queuedPrompt, timelineRoot, timelineRow, assistantFa, assistantEn, tiptapRoot, tiptapP, tiptapEn, composerFooter, footerBtn, footerLabel, appSidebar, sidebarLabel, appButton, codexFa, codexEn, codexCodeText, codexTyped, codexToolbar, window: sandbox.window };
+    sandbox.__out = { listeners, byId, body, faBubble, enP, layoutContainer, layoutChild, chatInput, chatMarkdown, chatText, chatEn, composer, composerSurface, pendingDrawer, optionBtn, optionLabel, queuedCard, queuedPrompt, timelineRoot, timelineRow, assistantFa, assistantEn, thinkingFocus, thinkingCounter, thinkingAligned, thinkingBaseLabel, thinkingOverlayLabel, thinkingFaFocus, thinkingFaAligned, thinkingFaLabel, wrapperSpanNoText, wrapperSpanInnerDiv, wrapperSpanWithText, subagentGroupBtn, avatarStack, avatarCircle, providerIconWrap, xqBadge, plusFiveBadge, subagentGroupTitle, subagentItemBtn, subagentInlineMd, workToggleLabel, assistantMetaTs, modernProse, modernCodeLang, modernKatexSpan, modernInlineFooterTs, radixProse, tiptapRoot, tiptapP, tiptapEn, composerFooter, footerBtn, footerLabel, appSidebar, sidebarLabel, appButton, codexFa, codexEn, codexCodeText, codexTyped, codexToolbar, window: sandbox.window };
     // __out must be a visible parameter: rebuild fn args after adding it.
     const fn2 = new Function(...Object.keys(sandbox), `${code}\nreturn __out;`);
     return { ...fn2(...Object.values(sandbox)), code, store };
@@ -436,6 +602,59 @@ describe('desktop-payload', () => {
         assert.equal(out.footerBtn.getAttribute('dir'), 'ltr', 'footer button must stay ltr');
         assert.equal(out.footerLabel.getAttribute('dir'), 'ltr', 'footer label must stay ltr');
         assert.equal(out.footerBtn.style._props.direction, 'ltr', 'footer button direction must stay ltr');
+    });
+
+    it('keeps live-activity-focus shimmer wrappers undirected while directing inner text labels', () => {
+        const forced = runPayload({ seed: '{"forceRTL":true}' });
+        for (const cb of forced.listeners['input'] || []) cb();
+        for (const wrapper of [forced.thinkingFocus, forced.thinkingCounter, forced.thinkingAligned]) {
+            assert.equal(wrapper.getAttribute('dir'), null, 'shimmer overlay wrapper must inherit container direction');
+            assert.equal(wrapper.style._props.direction, undefined, 'shimmer overlay wrapper must not set inline direction');
+            assert.equal(wrapper.classList.contains('artl-text-node'), false, 'shimmer overlay wrapper must not get artl-text-node');
+        }
+        assert.equal(forced.thinkingBaseLabel.getAttribute('dir'), 'rtl');
+        assert.equal(forced.thinkingOverlayLabel.getAttribute('dir'), 'rtl');
+        assert.equal(forced.thinkingBaseLabel.classList.contains('artl-text-node'), true);
+        assert.equal(forced.thinkingOverlayLabel.classList.contains('artl-text-node'), true);
+
+        const auto = runPayload();
+        for (const cb of auto.listeners['input'] || []) cb();
+        for (const wrapper of [auto.thinkingFaFocus, auto.thinkingFaAligned, auto.wrapperSpanNoText]) {
+            assert.equal(wrapper.getAttribute('dir'), null, 'Persian overlay or layout-wrapping span must inherit container direction');
+            assert.equal(wrapper.style._props.direction, undefined);
+        }
+        assert.equal(auto.thinkingFaLabel.getAttribute('dir'), 'rtl', 'inner Persian shimmer label still gets rtl');
+        assert.equal(auto.wrapperSpanInnerDiv.getAttribute('dir'), 'rtl', 'inner text div still gets rtl');
+        assert.equal(auto.wrapperSpanWithText.getAttribute('dir'), 'rtl', 'span owning direct Persian text still gets rtl');
+    });
+
+    it('leaves decorative icon badges, subagent avatars, codeblock headers and KaTeX untouched while preserving Radix-hidden roots', () => {
+        const out = runPayload({ seed: '{"forceRTL":true}' });
+        for (const cb of out.listeners['input'] || []) cb();
+        for (const node of [out.subagentGroupBtn, out.avatarStack, out.avatarCircle, out.providerIconWrap, out.xqBadge, out.plusFiveBadge, out.subagentGroupTitle, out.subagentItemBtn, out.subagentInlineMd, out.modernCodeLang, out.modernKatexSpan]) {
+            assert.equal(node.getAttribute('dir'), null, 'decorative or subagent node must stay undirected');
+            assert.equal(node.classList.contains('artl-text-node'), false, 'decorative or subagent node must stay unmarked');
+        }
+        assert.equal(out.radixProse.getAttribute('dir'), 'rtl', 'Radix data-aria-hidden root stays eligible for reading direction');
+        assert.equal(out.radixProse.classList.contains('artl-text-node'), true);
+    });
+
+    it('scopes T3 reading rules to message prose, thinking and composer without touching subagent, work or meta rows', () => {
+        const out = runPayload({ seed: '{"forceRTL":true}', target: 't3' });
+        for (const cb of out.listeners['input'] || []) cb();
+        const css = out.byId['artl-rtl-style'].textContent;
+        for (const excluded of ['[data-timeline-root]', '[data-timeline-row-id]', '[data-assistant-citation-viewport]', '[class*="thread-"]']) {
+            assert.equal(css.includes(excluded), false, `T3 reading CSS must exclude ${excluded}`);
+        }
+        assert.ok(css.includes('div.chat-markdown'), 'T3 reading CSS styles block chat-markdown');
+        for (const untouched of [out.subagentGroupBtn, out.xqBadge, out.plusFiveBadge, out.subagentItemBtn, out.subagentInlineMd, out.workToggleLabel, out.assistantMetaTs, out.modernInlineFooterTs, out.modernCodeLang, out.modernKatexSpan]) {
+            assert.equal(untouched.getAttribute('dir'), null);
+            assert.equal(untouched.classList.contains('artl-text-node'), false);
+        }
+        for (const directed of [out.assistantFa, out.assistantEn, out.modernProse, out.thinkingBaseLabel, out.thinkingOverlayLabel, out.tiptapEn, out.optionBtn]) {
+            assert.equal(directed.getAttribute('dir'), 'rtl');
+            assert.equal(directed.classList.contains('artl-text-node'), true);
+        }
     });
 
     it('styles the new timeline and TipTap selectors with the font stack', () => {

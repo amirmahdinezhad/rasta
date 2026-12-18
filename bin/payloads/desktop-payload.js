@@ -83,12 +83,13 @@
         if (!isRTL) { document.getElementById('artl-app-font-style')?.remove(); return; }
         const stack = [family, 'Vazir'].filter((value, index, all) => value && all.indexOf(value) === index)
             .map(value => JSON.stringify(value)).join(', ') + ', system-ui, sans-serif';
-        // Keep code, terminal output and font-based icons on their host stacks.
+        // Keep code, terminal output, math and font-based icons on their host stacks.
         // Grok Bot renders cursor-icons glyphs in .cursor-icon elements.
         injectStyle('artl-app-font-style', `
             :root { --artl-app-font: ${stack} !important; --font-sans: ${stack} !important; --font-family-sans: ${stack} !important; --vscode-font-family: ${stack} !important; }
             body, body :where(*):not(:where(pre, pre *, code, code *, kbd, kbd *, samp, samp *,
                 .monaco-editor, .monaco-editor *, .xterm, .xterm *, .terminal, .terminal *,
+                .katex, .katex *,
                 [class*="font-mono"], [class*="font-mono"] *, [class*="codicon"], [class*="codicon"] *,
                 ${HOST_TARGET === 'grokbot' ? '.cursor-icon, .cursor-icon *,' : ''}
                 .material-icons, .material-icons *, .material-symbols-outlined, .material-symbols-outlined *, svg, svg *)) {
@@ -102,12 +103,17 @@
         const families = (appFontOverride ? [appFontOverride, 'Vazir'] : [enFont, faFont]).filter((family, index, list) => family && list.indexOf(family) === index);
         const stack = families.map(family => `'${family.replace(/'/g, "\\'")}', `).join('') + 'ui-sans-serif, system-ui, sans-serif, "Segoe UI Emoji"';
 
-        const dynamicCSS = `
-            :root {
-                --vscode-font-family: ${stack} !important;
-            }
-            ${DESKTOP_SCOPE ? DESKTOP_SCOPE + ',' : ''}
-            .artl-text-node,
+        const hostReadingCSS = CHAT_TARGET === 't3' ? `
+            div.chat-markdown,
+            [class*="ChatMarkdown"],
+            [class*="chat-message"],
+            [data-user-message-body],
+            [data-message-role="assistant"] > [data-thread-find-text],
+            [data-testid="composer-editor"],
+            .composer-tiptap,
+            .ProseMirror,
+            [data-queued-message-id],
+            [data-queued-message-id] .whitespace-pre-wrap` : `
             .monaco-chat-request,
             .monaco-chat-response,
             .interactive-input-part,
@@ -136,7 +142,15 @@
             .vertical-scroll-fade-mask [data-tooltip-overflow-target],
             :is([role="dialog"], [role="tooltip"]) .overscroll-contain.whitespace-pre-wrap,
             [data-queued-message-id],
-            [data-queued-message-id] .whitespace-pre-wrap {
+            [data-queued-message-id] .whitespace-pre-wrap`;
+
+        const dynamicCSS = `
+            :root {
+                --vscode-font-family: ${stack} !important;
+            }
+            ${DESKTOP_SCOPE ? DESKTOP_SCOPE + ',' : ''}
+            .artl-text-node,
+            ${hostReadingCSS} {
                 font-family: ${stack} !important;
                 font-size: ${fs}px !important;
                 line-height: ${lh} !important;
@@ -443,8 +457,24 @@
     const CODEX_CONTENT_SCOPE = `[data-markdown-text-style], [data-markdown-copy], [data-codex-composer], ${CODEX_MESSAGE_SCOPE}, ${CODEX_QUESTION_SCOPE}, ${CODEX_QUEUE_SCOPE}`;
     const CODEX_FORCE_SCOPE = `[data-markdown-text-style], [data-markdown-copy], ${CODEX_MESSAGE_SCOPE}, ${CODEX_QUESTION_SCOPE}, ${CODEX_QUEUE_SCOPE}`;
 
+    // T3's timeline root, row IDs and citation viewport wrap non-prose UI rows
+    // (subagent cards, provider avatars, work summaries, timers, assistant-meta
+    // footers and HTML/MCP previews). Keep T3 reading size and direction scoped
+    // to message prose, thinking text, composer editors and pending-question cards.
+    const T3_CONTENT_SCOPE = 'div.chat-markdown, [class*="ChatMarkdown"], [class*="chat-message"], [data-user-message-body], [data-timeline-row-kind="thinking"], [data-queued-message-id], [data-testid="composer-editor"], [data-composer-rich-text], .composer-tiptap, .ProseMirror, [contenteditable="true"], textarea, [data-chat-composer-top-drawer], [data-chat-composer-tasks-drawer], [data-pending-user-input-toggle], [data-approval-detail]';
+    const T3_FORCE_SCOPE = `${T3_CONTENT_SCOPE}, input`;
+
+    function inT3AssistantMessage(el) {
+        const row = el.closest('[data-message-role="assistant"]');
+        if (!row) return false;
+        const body = row.querySelector?.('[data-thread-find-text]');
+        return body ? Boolean(el.closest('[data-thread-find-text]')) : true;
+    }
+
     function inContentScope(el) {
-        return !!(el.closest && el.closest(`${CONTENT_SCOPE}, ${CODEX_CONTENT_SCOPE}${CHAT_TARGET !== 't3' ? ', ' + COMPOSER_SURFACE_SCOPE : ''}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
+        if (!el.closest) return false;
+        if (CHAT_TARGET === 't3') return Boolean(el.closest(T3_CONTENT_SCOPE) || inT3AssistantMessage(el));
+        return Boolean(el.closest(`${CONTENT_SCOPE}, ${CODEX_CONTENT_SCOPE}, ${COMPOSER_SURFACE_SCOPE}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
     }
 
     // Forced RTL is scoped to readable content: the message transcript, the
@@ -455,7 +485,9 @@
     const FORCE_SCOPE = '.chat-markdown, [class*="ChatMarkdown"], [class*="chat-message"], [data-user-message-body], [data-user-message-footer], [data-timeline-root], [data-timeline-row-id], [data-message-id], [data-message-role], [data-assistant-citation-viewport], [data-queued-message-id], [data-testid="composer-editor"], [data-composer-rich-text], .composer-tiptap, .ProseMirror, [contenteditable="true"], textarea, input, .monaco-chat-request, .monaco-chat-response, .interactive-input-part, .chat-input-part, .interactive-session, [data-chat-composer-top-drawer], [data-chat-composer-tasks-drawer], [data-pending-user-input-toggle], [data-approval-detail]';
 
     function inForceScope(el) {
-        return !!(el.closest && el.closest(`${FORCE_SCOPE}, ${CODEX_FORCE_SCOPE}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
+        if (!el.closest) return false;
+        if (CHAT_TARGET === 't3') return Boolean(el.closest(T3_FORCE_SCOPE) || inT3AssistantMessage(el));
+        return Boolean(el.closest(`${FORCE_SCOPE}, ${CODEX_FORCE_SCOPE}${DESKTOP_SCOPE ? ", " + DESKTOP_SCOPE : ""}`));
     }
 
     function readingText(raw) {
@@ -467,6 +499,42 @@
         const firstChar = text.match(/[A-Za-z\u0600-\u06ff]/)?.[0];
         if (!firstChar) return 'auto';
         return /[\u0600-\u06ff]/.test(firstChar) ? 'rtl' : 'ltr';
+    }
+
+    // Animated highlight overlays (such as T3's live-activity-focus layers)
+    // and layout-wrapping SPANs must inherit direction from their container so
+    // the overlay stays aligned with the base row while inner text spans still
+    // receive matching direction and typography.
+    const OVERLAY_SPAN_CLASS = /(?:^|\s)live-activity-focus(?:-counter|-aligned)?(?:\s|$)/;
+    function isStructuralOverlaySpan(el) {
+        if (el.tagName !== 'SPAN') return false;
+        const className = typeof el.className === 'string' ? el.className : '';
+        if (OVERLAY_SPAN_CLASS.test(className)
+            || el.classList?.contains('live-activity-focus')
+            || el.classList?.contains('live-activity-focus-counter')
+            || el.classList?.contains('live-activity-focus-aligned')) return true;
+        if (el.children?.length > 0 && typeof el.querySelector === 'function' && el.querySelector('div')) {
+            const nodes = el.childNodes ? [...el.childNodes] : [];
+            if (!nodes.some(node => node.nodeType === 3 && node.textContent.trim())) return true;
+        }
+        return false;
+    }
+
+    // Keep decorative icons, provider monogram badges, subagent cards, math
+    // formulas and accessibility-hidden chrome on their host typography and
+    // layout. Radix hides app roots with both aria-hidden="true" and
+    // data-aria-hidden, and T3's live-activity-focus shimmer mirrors visible
+    // row text inside an aria-hidden overlay; both stay eligible for inner text.
+    function isIconOrDecorativeNode(el) {
+        if (el.closest('svg, [role="img"], [data-provider-accent-color], [data-subagent-group], [data-v2-item-type="subagent"], .katex, [class*="codicon"], .cursor-icon, .material-icons, .material-symbols-outlined')) return true;
+        for (let node = el; node && node !== document.body; node = node.parentElement || node.parent) {
+            const className = typeof node.className === 'string' ? node.className : '';
+            if (node.getAttribute?.('aria-hidden') === 'true'
+                && node.getAttribute?.('data-aria-hidden') === null
+                && !OVERLAY_SPAN_CLASS.test(className)
+                && !node.classList?.contains('live-activity-focus')) return true;
+        }
+        return false;
     }
 
     function updateDir() {
@@ -515,7 +583,9 @@
         textElements.forEach(el => {
             if (el.closest('.artl-widget-container')) return;
             if (messageDirections?.owns(el)) return;
-            if (el.closest('pre, code, .cm-editor, .xterm, [data-composer-code-block]')) return;
+            if (isStructuralOverlaySpan(el)) return;
+            if (isIconOrDecorativeNode(el)) return;
+            if (el.closest('pre, code, .cm-editor, .xterm, [data-composer-code-block], .chat-markdown-codeblock, [data-markdown-mermaid], [data-markdown-math]')) return;
             if (el.closest('.monaco-editor') && !el.closest('.interactive-input-part, .chat-input-part, [class*="message"], [class*="request"], [data-message-id], [data-timeline-root], [data-user-message-body]')) return;
 
             // Form fields keep their text in .value, not .textContent.

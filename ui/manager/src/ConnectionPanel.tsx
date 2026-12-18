@@ -43,6 +43,14 @@ export function mount(
   bridge: Bridge,
 ) {
   const name = bridge.name || "Codex";
+  // Give the shadow host a non-empty viewport-origin box without blocking host input
+  // so host focus-rescue observers do not treat focus inside the shadow root as hidden.
+  host.style.position = "fixed";
+  host.style.left = "0";
+  host.style.top = "0";
+  host.style.width = "1px";
+  host.style.height = "1px";
+  host.style.pointerEvents = "none";
   const shadow = host.attachShadow({ mode: "open" });
   const sheet = document.createElement("style");
   // Shadow roots isolate selectors, but rem still resolves against the host document.
@@ -53,7 +61,7 @@ export function mount(
   surface.dir = "ltr";
   // The panel and its portaled buttons use fill instead of focus rings.
   surface.className = [
-    "font-sans text-sm text-foreground antialiased select-none",
+    "pointer-events-auto h-0 w-0 font-sans text-sm text-foreground antialiased select-none",
     "[&:has(>[data-slot=alert-dialog-overlay])>[data-rasta-panel]]:blur-[3px]",
     "[&_button]:border-0! [&_button]:[box-shadow:none]! [&_button]:outline-none!",
     "[&_button:enabled:not([aria-disabled=true])]:cursor-pointer [&_[role=option]:not([data-disabled])]:cursor-pointer",
@@ -85,10 +93,22 @@ export function mount(
       window.removeEventListener("resize", measure);
     };
   };
-  // Keep the shared close position in sync with Sonner's toast lifecycle.
+  // Keep the shared close position in sync with Sonner's toast lifecycle without
+  // dropping shadow-root focus onto document.body when a close control hides.
   const toastObserver = new MutationObserver(() => {
-    const panel = surface.querySelector("[data-rasta-panel]");
-    panel?.toggleAttribute("data-toast-close", Boolean(panel.querySelector(visibleToastClose)));
+    const panel = surface.querySelector<HTMLElement>("[data-rasta-panel]");
+    if (!panel) return;
+    const hasToastClose = Boolean(panel.querySelector(visibleToastClose));
+    const active = shadow.activeElement;
+    if (
+      active instanceof Element &&
+      ((hasToastClose &&
+        panel.querySelector('[data-slot="dialog-close"]')?.contains(active)) ||
+        active.closest('[data-sonner-toast][data-removed="true"]'))
+    ) {
+      panel.focus({ preventScroll: true });
+    }
+    panel.toggleAttribute("data-toast-close", hasToastClose);
   });
   toastObserver.observe(surface, {
     subtree: true,
@@ -160,6 +180,7 @@ export function mount(
   function Panel() {
     const returnFocus = useRef(true);
     const fontInteractionActive = useRef(false);
+    const openRef = useRef(false);
     const [open, setOpen] = useState(false);
     const [state, setState] = useState<State>(latest);
     const [checking, setChecking] = useState(false);
@@ -167,12 +188,23 @@ export function mount(
     const [appearance, setAppearance] = useState<"light" | "dark">(() =>
       surface.classList.contains("dark") ? "dark" : "light",
     );
+    openRef.current = open;
     useLayoutEffect(() => {
       trigger.dataset.open = String(open);
       trigger.setAttribute("aria-expanded", String(open));
+      if (open) host.dataset.slot = "rasta-popup";
+      else {
+        delete host.dataset.slot;
+        // Clear Sonner's global queue when the panel unmounts its Toaster so stale
+        // notifications never replay on reopen or hide the newly focused Close button.
+        toast.dismiss();
+      }
     }, [open]);
     useLayoutEffect(() => {
-      show = () => setOpen((value) => !value);
+      show = () => {
+        if (!openRef.current) toast.dismiss();
+        setOpen((value) => !value);
+      };
       dismiss = (surfaceChanged) => {
         if (surfaceChanged) {
           returnFocus.current = false;
@@ -197,9 +229,11 @@ export function mount(
         await bridge.openManager();
         setOpen(false);
       } catch {
-        toast.error(
-          `Couldn’t open Rasta. Open it from Applications and select ${name}.`,
-        );
+        if (openRef.current) {
+          toast.error(
+            `Couldn’t open Rasta. Open it from Applications and select ${name}.`,
+          );
+        }
       } finally {
         setOpening(false);
       }
@@ -210,6 +244,7 @@ export function mount(
       try {
         const update = await bridge.check();
         if (update.releaseError) throw Error(update.releaseError);
+        if (!openRef.current) return;
         if (update.available && update.release) {
           toast.info(
             `Rasta ${update.release.agentVersion || "update"} is available`,
@@ -225,6 +260,7 @@ export function mount(
           toast.success("Rasta is up to date", { id: "rasta-update-check" });
         }
       } catch {
+        if (!openRef.current) return;
         toast.error("Couldn’t check for Rasta updates", {
           id: "rasta-update-check",
           description: "Check your internet connection, then select Refresh.",
@@ -347,6 +383,8 @@ export function mount(
       trigger.dataset.active = String(value.preferences.reading.isRTL);
     },
     dispose: () => {
+      delete host.dataset.slot;
+      toast.dismiss();
       toastObserver.disconnect();
       observer.disconnect();
       media.removeEventListener("change", theme);

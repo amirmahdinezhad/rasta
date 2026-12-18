@@ -81,6 +81,93 @@ function fixture(root, html, entry, excluded, nativeEngine = false) {
         assert.equal(await evaluate("document.querySelector('.artl-widget-trigger').dataset.active"), 'false', 'Reading actions must update the host');
         await evaluate(shadow + ".querySelector('[role=switch]').click()");
         for (let n=0;n<100 && await evaluate("document.querySelector('.artl-widget-trigger').dataset.active") !== 'true';n++) await pause(30);
+        if (scheme === 't3code') {
+            // Mirror T3's focusout rescue and window-focus composer restoration.
+            // A stale Sonner toast or zero-sized shadow host used to drop focus to body,
+            // letting the host refocus the composer and immediately dismiss the panel.
+            const clickAt = async rect => {
+                window.webContents.sendInputEvent({ type: 'mouseMove', x: rect.x, y: rect.y });
+                await pause(15);
+                window.webContents.sendInputEvent({ type: 'mouseDown', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+                await pause(15);
+                window.webContents.sendInputEvent({ type: 'mouseUp', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+            };
+            await evaluate(`(() => {
+                const modalSelector = '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), [aria-modal="true"], dialog[open]';
+                const isVisible = el => {
+                    if (!el.isConnected || el.closest('[hidden], [inert], [data-closed], [aria-hidden="true"]')) return false;
+                    const style = getComputedStyle(el);
+                    if (style.display === 'none' || style.visibility === 'hidden') return false;
+                    const root = el.getRootNode();
+                    if (root instanceof ShadowRoot && root.host instanceof HTMLElement && !isVisible(root.host)) return false;
+                    return [...el.getClientRects()].some(rect => rect.width > 0 && rect.height > 0);
+                };
+                const shouldFocusComposer = el => {
+                    if (!el || el.tagName === 'BODY') return true;
+                    if (['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME', 'WEBVIEW'].includes(el.tagName) || el.isContentEditable) return false;
+                    return el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot$="-popup"]') === null;
+                };
+                window.__t3RescueCount = 0;
+                const rescueComposer = () => {
+                    window.__t3RescueCount++;
+                    document.querySelector('textarea')?.focus({ preventScroll: true });
+                };
+                document.addEventListener('focusout', event => {
+                    const target = event.target;
+                    if (!(target instanceof HTMLElement) || event.relatedTarget) return;
+                    const modal = target.closest(modalSelector);
+                    requestAnimationFrame(() => {
+                        if (document.activeElement !== document.body || (isVisible(target) && !target.matches(':disabled'))) return;
+                        if (modal && isVisible(modal)) { modal.focus({ preventScroll: true }); if (document.activeElement === modal) return; }
+                        rescueComposer();
+                    });
+                });
+                window.addEventListener('focus', () => {
+                    requestAnimationFrame(() => requestAnimationFrame(() => {
+                        if (shouldFocusComposer(document.activeElement)) rescueComposer();
+                    }));
+                });
+            })()`);
+            const rectOf = expr => evaluate(`(() => { const r = (${expr}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+            const triggerPoint = await rectOf("document.querySelector('.artl-widget-trigger')");
+            const composerPoint = await rectOf("document.querySelector('textarea')");
+            const refreshPoint = await rectOf(`[...${shadow}.querySelectorAll('button')].find(b => b.textContent.includes('Refresh'))`);
+            await clickAt(refreshPoint);
+            for (let n = 0; n < 60 && !(await evaluate(`!!${shadow}.querySelector('[data-sonner-toast]')`)); n++) await pause(20);
+            assert.equal(await evaluate(`!!${shadow}.querySelector('[data-sonner-toast]')`), true, 'Refresh shows a toast inside the open panel');
+            await clickAt(composerPoint);
+            for (let n = 0; n < 60 && await evaluate(`!!${shadow}.querySelector('[role=dialog]')`); n++) await pause(20);
+            assert.equal(await evaluate(`document.querySelector('.artl-widget-container div').dataset.slot`), undefined, 'closing clears the popup slot marker');
+            for (let attempt = 0; attempt < 3; attempt++) {
+                await clickAt(triggerPoint);
+                await pause(120);
+                const state = await evaluate(`(() => {
+                    const host = document.querySelector('.artl-widget-container div');
+                    const sr = host.shadowRoot;
+                    return {
+                        open: !!sr.querySelector('[role=dialog]'),
+                        toasts: sr.querySelectorAll('[data-sonner-toast]').length,
+                        slot: host.dataset.slot,
+                        rescues: window.__t3RescueCount,
+                    };
+                })()`);
+                assert.deepEqual(state, { open: true, toasts: 0, slot: 'rasta-popup', rescues: 0 },
+                    'reopening after a toast stays open without stale toast replay or focus rescue');
+                if (attempt < 2) {
+                    await clickAt(composerPoint);
+                    await pause(80);
+                }
+            }
+            await evaluate("window.dispatchEvent(new Event('focus'))");
+            await pause(120);
+            assert.equal(await evaluate('window.__t3RescueCount'), 0, 'window focus keeps the open panel focused');
+            await evaluate(`${shadow}.querySelector('[data-slot=dialog-close]').focus()`);
+            await evaluate(`[...${shadow}.querySelectorAll('button')].find(b => b.textContent.includes('Refresh')).click()`);
+            await evaluate(`${shadow}.querySelector('[data-slot=dialog-close]').focus()`);
+            await pause(180);
+            assert.equal(await evaluate(`!!${shadow}.querySelector('[role=dialog]')`), true, 'fresh toast while Close is focused keeps the panel open');
+            assert.equal(await evaluate('window.__t3RescueCount'), 0, 'hiding Close for a toast never drops focus to body');
+        }
         await window.webContents.loadURL(scheme === 'https'
             ? new URL('/c/695aa039-e304-4752-b314-6fb5827c3cfc?project=outside-of-project', entry).href
             : entry + '?reload=1');
@@ -143,7 +230,7 @@ async function checkHost(target) {
             execFileSync('codesign', ['--verify', '--deep', '--strict', nativeBundle]);
             const asar = await import('@electron/asar');
             const archive = path.join(nativeBundle, 'Contents/Resources/app.asar');
-            const css = asar.listPackage(archive).find(file => /(?:main|themeResolver)-[^/]+\.css$/.test(file));
+            const css = asar.listPackage(archive).find(file => /(?:main|themeResolver|diffRendering)-[^/]+\.css$/.test(file));
             assert.ok(css, 'the installed T3 stylesheet must be present');
             content = '<!doctype html><html class="dark"><head><style>' + asar.extractFile(archive, css.slice(1)) + '</style></head><body style="background:black">' + content.replace('<!doctype html>', '') + '</body></html>';
             const clone = path.join(root, 'Rasta Native Panel Fixture.app');
