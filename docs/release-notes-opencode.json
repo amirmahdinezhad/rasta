@@ -1,4 +1,4 @@
 [
-  "Keep the shared reading panel visible across repeated openings.",
-  "Preserve independent reading preferences, verified updates and Library removal."
+  "Keep the shared reading panel open across repeated openings, toast notices and app focus changes.",
+  "Preserve host icons, math formulas, overlays, independent preferences, verified updates and Library removal."
 ]
